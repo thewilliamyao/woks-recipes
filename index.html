@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Woks of Life Recipes</title>
+<style>
+:root{--text-primary:#1f1e1c;--text-secondary:#6b6a66;--text-accent:#1f6fbf;--surface-0:#f6f5f2;--surface-1:#ffffff;--border:#e3e1dc;--border-strong:#c9c6bf;--radius:10px;--bg:#faf9f6;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--text-primary:#ecebe8;--text-secondary:#a19f9a;--text-accent:#79b4f0;--surface-0:#2a2a28;--surface-1:#242422;--border:#3a3936;--border-strong:#55534e;--bg:#1a1a19;color-scheme:dark}}
+:root[data-theme="dark"]{--text-primary:#ecebe8;--text-secondary:#a19f9a;--text-accent:#79b4f0;--surface-0:#2a2a28;--surface-1:#242422;--border:#3a3936;--border-strong:#55534e;--bg:#1a1a19;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text-primary);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--text-secondary);font-size:13px;margin:0 0 16px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+section.prep{margin-top:28px;padding:14px 16px;border:.5px solid var(--border-strong);border-radius:var(--radius);background:var(--surface-1)}
+section.prep h2{font-size:17px;margin:0 0 6px}
+section.prep a{color:var(--text-accent)}
+section.prep ul{padding-left:20px;margin:6px 0}
+section.prep li{margin:3px 0}
+</style></head><body><main>
+<h1>Woks of Life recipes</h1>
+<p class="sub">Nine quick recipes and what each one uses. Tap ↗ to open a recipe.</p>
+<h2 class="sr-only">Nine Woks of Life recipes, each linking to its page, connected to their ingredients, grouped by whether each ingredient is in the Weee cart, in the pantry, or still to check at home. On narrow screens it shows as tappable lists instead of a line graph.</h2>
+<style>
+.lg{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 6px;font-size:13px;color:var(--text-secondary)}
+.lg span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+#ro{font-size:13px;color:var(--text-secondary);min-height:22px;margin:0 0 10px;line-height:1.5}
+#ro a{color:var(--text-accent)}
+.e{fill:none;stroke:var(--border-strong);stroke-width:1;transition:opacity .12s}
+.r>rect:first-child{fill:var(--surface-1);stroke:var(--border-strong);stroke-width:.5}
+.r,.i,.l{cursor:pointer;outline:none}
+.l:hover rect{fill:var(--surface-0)}
+svg.on .e,svg.on .r:not(.hit),svg.on .i:not(.hit){opacity:.16}
+svg.on .e.hit{opacity:1;stroke-width:1.75}
+.r.hit>rect:first-child,.r:focus-visible>rect:first-child{stroke:var(--text-primary);stroke-width:1}
+.mg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.mr{display:flex;align-items:stretch;border:.5px solid var(--border-strong);border-radius:var(--radius);background:var(--surface-1);min-height:52px;transition:opacity .12s}
+.mr button{all:unset;flex:1;min-width:0;padding:8px 10px;cursor:pointer}
+.mr b{display:block;font-size:14px;font-weight:500;color:var(--text-primary);line-height:1.3}
+.mr small{display:block;font-size:12px;color:var(--text-secondary)}
+.mr a{display:flex;align-items:center;justify-content:center;width:40px;flex:none;color:var(--text-accent);text-decoration:none;font-size:16px;border-left:.5px solid var(--border)}
+.mh{font-size:13px;font-weight:500;color:var(--text-secondary);margin:14px 0 4px}
+.mi{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 4px;border-bottom:.5px solid var(--border);cursor:pointer;font-size:14px;color:var(--text-primary);transition:opacity .12s}
+.mi span.c{margin-left:auto;font-size:12px;color:var(--text-secondary)}
+.on .mr:not(.hit),.on .mi:not(.hit){opacity:.3}
+.mr.hit{border-color:var(--text-primary)}
+.mi.hit{font-weight:500}
+</style>
+<div class="lg"><span><i class="dot" style="background:#378ADD"></i>In your cart</span><span><i class="dot" style="background:#1D9E75"></i>In your pantry</span><span><i class="dot" style="background:#D85A30"></i>Not in cart, check at home</span></div>
+<p id="ro"></p>
+<div id="v"></div>
+<script>
+const G={cart:{n:'In your cart',c:'#378ADD'},home:{n:'In your pantry',c:'#1D9E75'},chk:{n:'Not in cart, check at home',c:'#D85A30'}};
+const B='https://thewoksoflife.com/';
+const R=[
+['Lazy noodles','15 min','15-minute-lazy-noodles/',['Guan Miao noodles','Ground pork','Yellow onion','Garlic','Baby spinach','Light soy sauce','Dark soy sauce','Sesame oil','Honey','Chili oil']],
+['Sesame noodles','10 min','sesame-noodles/',['Guan Miao noodles','Sesame paste','Peanut butter','Light soy sauce','Rice vinegar','Green onion','Chili oil']],
+['Cucumber salad','10 min, side','smashed-asian-cucumber-salad/',['Cucumber','Sesame oil','Light soy sauce','Rice vinegar','Garlic','Chili oil','Sesame seeds','Cilantro']],
+['Tomato egg stir-fry','10 min','stir-fried-tomato-and-egg/',['Tomatoes','Green onion','Eggs','White pepper','Sesame oil','Shaoxing wine','Jasmine rice']],
+['Scallion ginger shrimp','15 min','scallion-ginger-shrimp-redux/',['Shrimp','Green onion','Ginger','Shaoxing wine','Sesame oil','White pepper','Light soy sauce','Jasmine rice']],
+['Shrimp and eggs','15 min','stir-fried-shrimp-eggs/',['Shrimp','Eggs','White pepper','Sesame oil','Green onion','Jasmine rice']],
+['Egg with peppers','15 min','quick-egg-stir-fry-with-peppers/',['Eggs','Shaoxing wine','White pepper','Sesame oil','Tiger skin peppers','Garlic','Light soy sauce','Green onion','Jasmine rice']],
+['Beef tofu stir-fry','30 min','beef-tofu-stir-fry/',['Sliced beef','Soft tofu','Ginger','Garlic','Green onion','Shaoxing wine','Chicken broth','Oyster sauce','Light soy sauce','Sesame oil','White pepper','Cornstarch','Baking soda','Jasmine rice']],
+['Pork and pepper','20 min','pork-pepper-stir-fry/',['Pork loin strips','Tiger skin peppers','Ginger','Garlic','Cornstarch','Shaoxing wine','Oyster sauce','Light soy sauce','Dark soy sauce','Jasmine rice']]];
+const home=['Light soy sauce','Dark soy sauce','Oyster sauce','Sesame oil','Chili oil','Rice vinegar','Chicken broth'],chk=['Honey','Peanut butter'];
+const cnt={},url={};R.forEach(r=>{url[r[0]]=B+r[2];r[3].forEach(x=>cnt[x]=(cnt[x]||0)+1)});
+const st=x=>home.includes(x)?'home':chk.includes(x)?'chk':'cart';
+const groups=['cart','home','chk'].map(k=>[k,Object.keys(cnt).filter(x=>st(x)===k).sort((a,b)=>cnt[b]-cnt[a]||a.localeCompare(b))]);
+const uses=(t,k)=>t==='r'?R.find(r=>r[0]===k)[3]:R.filter(r=>r[3].includes(k)).map(r=>r[0]);
+const v=document.getElementById('v'),ro=document.getElementById('ro');
+let pin=null,mode=null,hl=()=>{},clr=()=>{};
+function readout(t,k){ro.textContent='';if(!t){ro.textContent=mode==='m'?'Tap a recipe or ingredient to trace it. Tap ↗ to open a recipe.':'Hover or tap to trace connections. Use the arrow on a recipe to open it.';return}
+const m=uses(t,k);if(t==='r'){const a=document.createElement('a');a.href=url[k];a.textContent='Open '+k+' recipe';ro.appendChild(a);ro.append(': '+m.join(', '))}else{ro.append(k+': ');m.forEach((n,i)=>{const a=document.createElement('a');a.href=url[n];a.textContent=n;ro.appendChild(a);if(i<m.length-1)ro.append(', ')})}}
+function show(t,k){hl(t,k);readout(t,k)}
+function clear(){clr();readout()}
+function tap(t,k){if(pin&&pin[0]===t&&pin[1]===k){pin=null;clear()}else{pin=[t,k];show(t,k)}}
+const go=u=>{location.href=u};
+function mobile(){v.innerHTML='';const grid=document.createElement('div');grid.className='mg';const nodes={};
+R.forEach(r=>{const d=document.createElement('div');d.className='mr';const b=document.createElement('button');b.innerHTML=`<b></b><small>${r[1]}, ${r[3].length} items</small>`;b.querySelector('b').textContent=r[0];b.onclick=()=>tap('r',r[0]);const a=document.createElement('a');a.href=url[r[0]];a.textContent='↗';a.setAttribute('aria-label','Open '+r[0]+' recipe');a.onclick=e=>{e.preventDefault();go(url[r[0]])};d.append(b,a);grid.appendChild(d);nodes['r:'+r[0]]=d});
+v.appendChild(grid);
+groups.forEach(([k,list])=>{const h=document.createElement('div');h.className='mh';h.textContent=G[k].n;v.appendChild(h);list.forEach(x=>{const b=document.createElement('button');b.className='mi';b.innerHTML=`<i class="dot" style="background:${G[k].c}"></i><span></span><span class="c">${cnt[x]} recipe${cnt[x]>1?'s':''}</span>`;b.children[1].textContent=x;b.onclick=()=>tap('i',x);v.appendChild(b);nodes['i:'+x]=b})});
+hl=(t,k)=>{v.classList.add('on');Object.values(nodes).forEach(n=>n.classList.remove('hit'));nodes[t+':'+k].classList.add('hit');uses(t,k).forEach(o=>nodes[(t==='r'?'i:':'r:')+o].classList.add('hit'))};
+clr=()=>{v.classList.remove('on');Object.values(nodes).forEach(n=>n.classList.remove('hit'))}}
+function desktop(){v.innerHTML='';v.classList.remove('on');const NS='http://www.w3.org/2000/svg',s=document.createElementNS(NS,'svg');s.setAttribute('width','100%');s.setAttribute('role','img');s.setAttribute('aria-label','Recipes on the left connected to ingredients on the right');v.appendChild(s);
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e};
+const txt=(p,x,y,t,o={})=>{const e=el('text',{x,y,'dominant-baseline':'central','text-anchor':o.a||'start',style:`font-size:${o.s||12}px;font-weight:${o.w||400};fill:var(${o.c||'--text-primary'})`},p);e.textContent=t};
+const pos={},rows=[];let y=6;const H=19;groups.forEach(([k,list])=>{y+=12;rows.push({h:G[k].n,y});y+=H;list.forEach(x=>{pos[x]=y;rows.push({x,y,k});y+=H})});
+const W=y+6;s.setAttribute('viewBox','0 0 680 '+W);const rh=(W-20)/R.length,edges=[],nodes={};
+R.forEach((r,i)=>{const ry=10+rh*i+rh/2;r[3].forEach(x=>edges.push({p:el('path',{class:'e',d:`M178 ${ry}C300 ${ry} 310 ${pos[x]} 432 ${pos[x]}`},s),r:r[0],x}))});
+const bind=(g,t,k)=>{g.addEventListener('mouseenter',()=>{if(!pin)show(t,k)});g.addEventListener('mouseleave',()=>{if(pin)show(pin[0],pin[1]);else clear()});g.addEventListener('focus',()=>{if(!pin)show(t,k)});g.addEventListener('blur',()=>{if(!pin)clear()});g.addEventListener('click',()=>tap(t,k))};
+R.forEach((r,i)=>{const ry=10+rh*i+rh/2,g=el('g',{class:'r',tabindex:0,role:'button','aria-label':r[0]+', '+r[3].join(', ')},s);el('rect',{x:0,y:ry-24,width:178,height:48,rx:8},g);txt(g,12,ry-9,r[0],{s:14,w:500});txt(g,12,ry+10,r[1]+', '+r[3].length+' items',{c:'--text-secondary'});
+const l=el('g',{class:'l',tabindex:0,role:'link','aria-label':'Open '+r[0]+' recipe'},g);el('rect',{x:150,y:ry+1,width:24,height:20,rx:4,fill:'transparent'},l);txt(l,162,ry+11,'↗',{s:14,a:'middle',c:'--text-accent'});
+l.addEventListener('click',e=>{e.stopPropagation();go(url[r[0]])});l.addEventListener('keydown',e=>{if(e.key==='Enter'){e.stopPropagation();go(url[r[0]])}});nodes['r:'+r[0]]=g;bind(g,'r',r[0])});
+rows.forEach(w=>{if(w.h){txt(s,438,w.y,w.h,{w:500,c:'--text-secondary'});return}const g=el('g',{class:'i',tabindex:0,role:'button','aria-label':w.x+', used in '+cnt[w.x]+' recipes'},s);el('rect',{x:428,y:w.y-9,width:252,height:18,fill:'transparent'},g);el('circle',{cx:438,cy:w.y,r:4.5,fill:G[w.k].c},g);txt(g,450,w.y,w.x);txt(g,676,w.y,cnt[w.x]+(cnt[w.x]>1?' recipes':' recipe'),{a:'end',c:'--text-secondary'});nodes['i:'+w.x]=g;bind(g,'i',w.x)});
+hl=(t,k)=>{s.classList.add('on');Object.values(nodes).forEach(n=>n.classList.remove('hit'));nodes[t+':'+k].classList.add('hit');edges.forEach(e=>{const h=t==='r'?e.r===k:e.x===k;e.p.classList.toggle('hit',h);e.p.style.stroke=h?G[st(e.x)].c:'';if(h)nodes[t==='r'?'i:'+e.x:'r:'+e.r].classList.add('hit')})};
+clr=()=>{s.classList.remove('on');Object.values(nodes).forEach(n=>n.classList.remove('hit'));edges.forEach(e=>{e.p.classList.remove('hit');e.p.style.stroke=''})}}
+function render(){const m=v.clientWidth<560?'m':'d';if(m===mode)return;mode=m;(m==='m'?mobile:desktop)();if(pin)show(pin[0],pin[1]);else readout()}
+render();new ResizeObserver(render).observe(v);
+</script>
+<section class="prep">
+<h2><a href="https://thewoksoflife.com/three-cup-chicken-san-bei-ji/">Three Cup Chicken</a> meal prep</h2>
+<ul>
+<li>Use boneless thighs in big chunks (about 2 lb for the recipe's 2¼ lb of wings). Makes about 4 meals with rice.</li>
+<li>Stop reducing the sauce a few minutes early. It thickens in the fridge and when reheated.</li>
+<li>Keep the scallions out. Add them fresh when you reheat.</li>
+<li>Store rice in its own container.</li>
+<li>Fridge 4 days, freezer about 2 months. Thaw in the fridge overnight.</li>
+<li>Reheat covered with a splash of water (microwave or pan), then add scallions.</li>
+</ul>
+<p class="sub" style="margin:8px 0 0">Also good with thighs: <a href="https://thewoksoflife.com/sesame-chicken-recipe/">Sesame Chicken</a>.</p>
+</section>
+</main></body></html>
