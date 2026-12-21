@@ -19,8 +19,8 @@ section.prep ul{padding-left:20px;margin:6px 0}
 section.prep li{margin:3px 0}
 </style></head><body><main>
 <h1>Woks of Life recipes</h1>
-<p class="sub">Nine quick recipes and what each one uses. Tap ↗ to open a recipe.</p>
-<h2 class="sr-only">Nine Woks of Life recipes, each linking to its page, connected to their ingredients, grouped by whether each ingredient is in the Weee cart, in the pantry, or still to check at home. On narrow screens it shows as tappable lists instead of a line graph.</h2>
+<p class="sub">Nine recipes you can make from your Nov 25 Weee order, starting with your two favourites. Tap ↗ to open a recipe.</p>
+<h2 class="sr-only">Nine Woks of Life recipes, each linking to its page, connected to their ingredients, grouped by whether each ingredient is in the Nov 25 Weee order, in the pantry, or still to check at home. On narrow screens it shows as tappable lists instead of a line graph.</h2>
 <style>
 .lg{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 6px;font-size:13px;color:var(--text-secondary)}
 .lg span{display:inline-flex;align-items:center;gap:6px}
@@ -47,23 +47,23 @@ svg.on .e.hit{opacity:1;stroke-width:1.75}
 .mr.hit{border-color:var(--text-primary)}
 .mi.hit{font-weight:500}
 </style>
-<div class="lg"><span><i class="dot" style="background:#378ADD"></i>In your cart</span><span><i class="dot" style="background:#1D9E75"></i>In your pantry</span><span><i class="dot" style="background:#D85A30"></i>Not in cart, check at home</span></div>
+<div class="lg"><span><i class="dot" style="background:#378ADD"></i>In your Nov 25 Weee order</span><span><i class="dot" style="background:#1D9E75"></i>In your pantry</span><span><i class="dot" style="background:#D85A30"></i>Not in the order, check at home</span></div>
 <p id="ro"></p>
 <div id="v"></div>
 <script>
-const G={cart:{n:'In your cart',c:'#378ADD'},home:{n:'In your pantry',c:'#1D9E75'},chk:{n:'Not in cart, check at home',c:'#D85A30'}};
+const G={cart:{n:'In your Nov 25 Weee order',c:'#378ADD'},home:{n:'In your pantry',c:'#1D9E75'},chk:{n:'Not in the order, check at home',c:'#D85A30'}};
 const B='https://thewoksoflife.com/';
 const R=[
-['Lazy noodles','15 min','15-minute-lazy-noodles/',['Guan Miao noodles','Ground pork','Yellow onion','Garlic','Baby spinach','Light soy sauce','Dark soy sauce','Sesame oil','Honey','Chili oil']],
-['Sesame noodles','10 min','sesame-noodles/',['Guan Miao noodles','Sesame paste','Peanut butter','Light soy sauce','Rice vinegar','Green onion','Chili oil']],
-['Cucumber salad','10 min, side','smashed-asian-cucumber-salad/',['Cucumber','Sesame oil','Light soy sauce','Rice vinegar','Garlic','Chili oil','Sesame seeds','Cilantro']],
-['Tomato egg stir-fry','10 min','stir-fried-tomato-and-egg/',['Tomatoes','Green onion','Eggs','White pepper','Sesame oil','Shaoxing wine','Jasmine rice']],
-['Scallion ginger shrimp','15 min','scallion-ginger-shrimp-redux/',['Shrimp','Green onion','Ginger','Shaoxing wine','Sesame oil','White pepper','Light soy sauce','Jasmine rice']],
 ['Shrimp and eggs','15 min','stir-fried-shrimp-eggs/',['Shrimp','Eggs','White pepper','Sesame oil','Green onion','Jasmine rice']],
-['Egg with peppers','15 min','quick-egg-stir-fry-with-peppers/',['Eggs','Shaoxing wine','White pepper','Sesame oil','Tiger skin peppers','Garlic','Light soy sauce','Green onion','Jasmine rice']],
-['Beef tofu stir-fry','30 min','beef-tofu-stir-fry/',['Sliced beef','Soft tofu','Ginger','Garlic','Green onion','Shaoxing wine','Chicken broth','Oyster sauce','Light soy sauce','Sesame oil','White pepper','Cornstarch','Baking soda','Jasmine rice']],
-['Pork and pepper','20 min','pork-pepper-stir-fry/',['Pork loin strips','Tiger skin peppers','Ginger','Garlic','Cornstarch','Shaoxing wine','Oyster sauce','Light soy sauce','Dark soy sauce','Jasmine rice']]];
-const home=['Light soy sauce','Dark soy sauce','Oyster sauce','Sesame oil','Chili oil','Rice vinegar','Chicken broth'],chk=['Honey','Peanut butter'];
+['Three Cup Chicken','45 min','three-cup-chicken-san-bei-ji/',['Chicken thighs','Ginger','Garlic','Sesame oil','Shaoxing wine','Dark soy sauce','Light soy sauce','Green onion','Jasmine rice'],'Uses thighs instead of wings, and scallions instead of Thai basil.'],
+['Scallion ginger shrimp','15 min','scallion-ginger-shrimp-redux/',['Shrimp','Green onion','Ginger','Shaoxing wine','Sesame oil','White pepper','Light soy sauce','Jasmine rice']],
+['Sha cha chicken','10 min','sha-cha-chicken/',['Chicken thighs','Light soy sauce','Cornstarch','Ginger','Garlic','Sha cha sauce','Green onion','Jasmine rice'],'The recipe says thighs work in place of breast.'],
+['Sha cha beef','16 min','sha-cha-beef-stir-fry/',['Beef rolls','Light soy sauce','Cornstarch','Ginger','Garlic','Sha cha sauce','Green onion','Jasmine rice'],'Leftover hotpot beef rolls are already sliced.'],
+['Hot pot sauce noodles','20 min','hot-pot-sauce-noodles/',['Sesame paste','Peanut butter','Light soy sauce','Sha cha sauce','Black vinegar','Chili oil','Garlic','Green onion','Cilantro','Tong ho','Guan Miao noodles'],'Tong ho stands in for the leafy greens.'],
+['Spicy garlic enoki','15 min','spicy-enoki-mushrooms-garlic/',['Enoki','Garlic','Oyster sauce','Light soy sauce','Dark soy sauce','Green onion','Chili oil'],'Scallions instead of garlic chives, chili oil instead of a Thai chili.'],
+['Beef and eggs','30 min','chinese-beef-and-eggs/',['Beef rolls','Eggs','Baking soda','Cornstarch','Sesame oil','Oyster sauce','White pepper','Shaoxing wine','Green onion','Jasmine rice'],'Beef rolls instead of flank steak.'],
+['Cabbage stir-fry','25 min','chinese-cabbage-stir-fry/',['Napa cabbage','Chicken thighs','Garlic','Chili oil','Shaoxing wine','Light soy sauce','Black vinegar','Green onion','Jasmine rice'],'Napa instead of green cabbage, chicken instead of pork belly, chili oil instead of dried chilies.']];
+const home=['Light soy sauce','Dark soy sauce','Oyster sauce','Sesame oil','Chili oil','Shaoxing wine','White pepper','Cornstarch','Baking soda','Jasmine rice','Guan Miao noodles'],chk=['Green onion','Ginger','Garlic','Cilantro','Peanut butter'];
 const cnt={},url={};R.forEach(r=>{url[r[0]]=B+r[2];r[3].forEach(x=>cnt[x]=(cnt[x]||0)+1)});
 const st=x=>home.includes(x)?'home':chk.includes(x)?'chk':'cart';
 const groups=['cart','home','chk'].map(k=>[k,Object.keys(cnt).filter(x=>st(x)===k).sort((a,b)=>cnt[b]-cnt[a]||a.localeCompare(b))]);
@@ -71,7 +71,7 @@ const uses=(t,k)=>t==='r'?R.find(r=>r[0]===k)[3]:R.filter(r=>r[3].includes(k)).m
 const v=document.getElementById('v'),ro=document.getElementById('ro');
 let pin=null,mode=null,hl=()=>{},clr=()=>{};
 function readout(t,k){ro.textContent='';if(!t){ro.textContent=mode==='m'?'Tap a recipe or ingredient to trace it. Tap ↗ to open a recipe.':'Hover or tap to trace connections. Use the arrow on a recipe to open it.';return}
-const m=uses(t,k);if(t==='r'){const a=document.createElement('a');a.href=url[k];a.textContent='Open '+k+' recipe';ro.appendChild(a);ro.append(': '+m.join(', '))}else{ro.append(k+': ');m.forEach((n,i)=>{const a=document.createElement('a');a.href=url[n];a.textContent=n;ro.appendChild(a);if(i<m.length-1)ro.append(', ')})}}
+const m=uses(t,k);if(t==='r'){const a=document.createElement('a');a.href=url[k];a.textContent='Open '+k+' recipe';ro.appendChild(a);ro.append(': '+m.join(', ')+'.');const n=R.find(r=>r[0]===k)[4];if(n)ro.append(' '+n)}else{ro.append(k+': ');m.forEach((n,i)=>{const a=document.createElement('a');a.href=url[n];a.textContent=n;ro.appendChild(a);if(i<m.length-1)ro.append(', ')})}}
 function show(t,k){hl(t,k);readout(t,k)}
 function clear(){clr();readout()}
 function tap(t,k){if(pin&&pin[0]===t&&pin[1]===k){pin=null;clear()}else{pin=[t,k];show(t,k)}}
