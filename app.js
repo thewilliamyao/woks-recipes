@@ -323,12 +323,13 @@ async function addMore() {
     const idf = {}, tname = {};
     for (const t of terms) { idf[t.id] = Math.log(1430 / (1 + t.count)); tname[t.id] = dec(t.name); }
     const bad = new Set(courses.filter(c => SKIP_COURSE.test(dec(c.name))).map(c => c.id));
-    const q = pos.filter(t => idf[t] != null).sort((a, b) => tw[b] * idf[b] - tw[a] * idf[a]).slice(0, 8);
+    // the 6 most telling ingredients every time, plus 6 more that change with each tap so the button keeps finding new recipes
+    const ranked = pos.filter(t => idf[t] != null && idf[t] > 1).sort((a, b) => tw[b] * idf[b] - tw[a] * idf[a]);
+    const off = 6 + (6 * (S.batches || 0)) % Math.max(1, ranked.length - 6);
+    const q = [...ranked.slice(0, 6), ...ranked.slice(off, off + 6)];
     say('Searching Woks of Life for recipes with ' + q.slice(0, 3).map(t => tname[t]).join(', ') + '…');
     const F = 'id,link,title,wprm_course,wprm_cuisine,wprm_ingredient,recipe.total_time';
-    // each tap also reads one page further back, so the button keeps finding older recipes
-    const pg = 2 + (S.batches || 0) % 5, page = (t, p) => j(API + 'wprm_recipe?per_page=100&page=' + p + '&wprm_ingredient=' + t + '&_fields=' + F).catch(() => []);
-    const lists = await Promise.all(q.flatMap(t => [page(t, 1), page(t, pg)]));
+    const lists = await Promise.all(q.map(t => j(API + 'wprm_recipe?per_page=100&wprm_ingredient=' + t + '&_fields=' + F)));
     const have = new Set([...Object.keys(S.recipes), ...S.seen].map(String)), cand = new Map();
     for (const c of lists.flat()) if (!have.has(String(c.id))) cand.set(c.id, c);
     const scored = [];
