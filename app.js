@@ -326,7 +326,9 @@ async function addMore() {
     const q = pos.filter(t => idf[t] != null).sort((a, b) => tw[b] * idf[b] - tw[a] * idf[a]).slice(0, 8);
     say('Searching Woks of Life for recipes with ' + q.slice(0, 3).map(t => tname[t]).join(', ') + '…');
     const F = 'id,link,title,wprm_course,wprm_cuisine,wprm_ingredient,recipe.total_time';
-    const lists = await Promise.all(q.map(t => j(API + 'wprm_recipe?per_page=100&wprm_ingredient=' + t + '&_fields=' + F)));
+    // each tap also reads one page further back, so the button keeps finding older recipes
+    const pg = 2 + (S.batches || 0) % 5, page = (t, p) => j(API + 'wprm_recipe?per_page=100&page=' + p + '&wprm_ingredient=' + t + '&_fields=' + F).catch(() => []);
+    const lists = await Promise.all(q.flatMap(t => [page(t, 1), page(t, pg)]));
     const have = new Set([...Object.keys(S.recipes), ...S.seen].map(String)), cand = new Map();
     for (const c of lists.flat()) if (!have.has(String(c.id))) cand.set(c.id, c);
     const scored = [];
@@ -364,6 +366,7 @@ async function addMore() {
       if (best) r.why = 'Like ' + short(best.name);
       S.recipes[r.id] = r; S.seen.push(r.id); n++;
     });
+    S.batches = (S.batches || 0) + 1;
     save(); filter = 'new'; renderGrid(); renderBar();
     say('Added ' + n + ' recipes. They’re under New. Tap ♥, OK or ✕ on them so the next 20 fit you better.');
   } catch (e) {
