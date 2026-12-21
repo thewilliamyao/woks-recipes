@@ -118,14 +118,75 @@ const all = () => Object.values(S.recipes);
 const picked = () => Object.entries(S.picks).map(([id, b]) => [S.recipes[id], b]).filter(x => x[0]);
 
 // ---------- how long it lasts ----------
-function meals() {
-  let m = 0;
-  for (const [r, b] of picked()) {
-    const s = num(String(r.serv)) || 2;
-    m += (s <= 2 || S.set.portion === 'shared') ? s * b : s * b * 2 / 3;
-  }
-  return m;
+function mealsOf(r, b) { const s = num(String(r.serv)) || 2; return (s <= 2 || S.set.portion === 'shared') ? s * b : s * b * 2 / 3; }
+function meals() { let m = 0; for (const [r, b] of picked()) m += mealsOf(r, b); return m; }
+
+// ---------- Weee packs ----------
+// weee.js (built by tools/weee.py) has, for each fresh ingredient, the cheapest Weee pack per pound (or per egg)
+const WEEE = window.WEEE || {items: []};
+const WI = WEEE.items.map(x => Object.assign({}, x, {re: new RegExp(x.m, 'i'), h: x.h || {}}));
+const SWAP = {26344: {'chicken-wings': 'chicken-thigh', 'thai-basil': 'scallion'}};   // Three Cup Chicken: thighs, scallions
+const rawName = n => dec(n).toLowerCase().replace(/\(.*?\)/g, '').replace(/,.*$/, '').replace(/\s+/g, ' ').trim();
+// the Weee item for a recipe line, and whether it was swapped (Three Cup Chicken's wings become thighs)
+function wMatch(n, rid) {
+  const s = rawName(n);
+  for (const [from, to] of Object.entries(SWAP[rid] || {})) { const f = WI.find(x => x.k === from), t = WI.find(x => x.k === to); if (f && t && f.re.test(s)) return [t, true]; }
+  return [WI.find(x => x.re.test(s)) || null, false];
 }
+const wItem = (n, rid) => wMatch(n, rid)[0];
+const PROTEIN = /^(shrimp|chicken|ground|pork|flank|fish|eggs|firm-tofu|soft-tofu)/;
+const GR = {lb: 453.6, oz: 28.35, g: 1, kg: 1000};
+const COUNT = /^(|large|medium|small|whole|pieces?|stalks?|heads?|count|bulbs?|knobs?|fillets?)$/;
+// how much of the pack one batch uses, in the pack's unit (grams, or eggs)
+function useOf(i, it) {
+  const a = num(i.a), u = unitKey(i.u), h = it.h, eg = h.base === 'ct';
+  if (a == null) return i.a ? null : h.garnish ? (eg ? 1 : h.garnish) : null;
+  let g = GR[u] ? a * GR[u] : u === 'tbsp' ? h.tbsp && a * h.tbsp : u === 'tsp' ? h.tbsp && a * h.tbsp / 3 : u === 'cup' ? h.cup && a * h.cup
+    : u === 'clove' ? h.clove && a * h.clove : u === 'slice' ? h.slice && a * h.slice : u === 'inch' ? h.inch && a * h.inch
+    : u === 'bunch' ? h.bunch && a * h.bunch : COUNT.test(u) ? (eg ? a : h.each && a * h.each) : null;
+  if (!g) return null;
+  return eg && !COUNT.test(u) ? g / h.each : g;
+}
+const grams = (q, it) => it.h.base === 'ct' ? q * it.h.each : q;
+function packs() {
+  const P = picked(), items = new Map(), uses = {};
+  for (const [r, b] of P) {
+    uses[r.id] = [];
+    for (const i of r.ing) {
+      if (i.o) continue;
+      const it = wItem(i.n, r.id); if (!it) continue;
+      let e = items.get(it.k); if (!e) items.set(it.k, e = {it, need: 0, rec: new Set(), unknown: false});
+      e.rec.add(short(r.name));
+      const q = useOf(i, it);
+      if (q == null) { e.unknown = true; continue; }
+      e.need += q * b; uses[r.id].push({k: it.k, q});
+    }
+  }
+  for (const e of items.values()) {
+    const p = e.it.p; if (!p) continue;
+    e.n = Math.max(1, Math.ceil(e.need / p.size - .12)); e.bought = e.n * p.size; e.cost = e.n * p.price; e.left = Math.max(0, e.bought - e.need);
+  }
+  // how far the packs stretch: each recipe is counted by its main ingredient (its meat, seafood, eggs or tofu, else its biggest
+  // vegetable or noodles), assuming you top up the cheap extras; a pack shared by two recipes is split between them
+  let packMeals = 0; const stretch = {};
+  for (const [r, b] of P) {
+    let main = null, mv = 0;
+    for (const u of uses[r.id]) {
+      const e = items.get(u.k), g = grams(u.q, e.it); if (g < 100 && !PROTEIN.test(u.k)) continue;
+      // the main ingredient is the one you spend the most on (shrimp, not the eggs, in Shrimp and Eggs)
+      const v = (e.it.p ? u.q / e.it.p.size * e.it.p.price : 0) + (PROTEIN.test(u.k) ? 1e6 : 0); if (v > mv) { mv = v; main = e; }
+    }
+    const x = main && main.it.p && main.need > 0 ? Math.max(1, main.bought / main.need) : 1;
+    stretch[r.id] = {times: b * x, by: x > 1 ? main : null};
+    packMeals += mealsOf(r, b * x);
+  }
+  return {items, stretch, packMeals};
+}
+const lbs = g => g >= 453 ? fmt(g / 453.6) + ' lb' : fmt(g / 28.35) + ' oz';
+const amtOf = (q, it) => it.h.base === 'ct' ? fmt(q) + (Math.round(q) === 1 ? ' egg' : ' eggs') : lbs(q);
+const perUnit = p => p.unit === 'ct' ? '$' + (p.price / p.size).toFixed(2) + ' an egg' : p.est ? '' : '$' + (p.price / p.size * 453.6).toFixed(2) + '/lb';
+const money = x => '$' + x.toFixed(2);
+const timesText = x => { const q = Math.floor(x * 2 + 1e-9) / 2; return '×' + (Math.floor(q) || '') + (q % 1 ? '½' : ''); };
 function dur(d) {
   if (d < 1) return 'less than a day';
   if (d < 6.5) { const n = Math.round(d); return 'about ' + n + ' day' + (n === 1 ? '' : 's'); }
@@ -187,10 +248,13 @@ function refresh(id) {
 // ---------- shopping list ----------
 function shop() {
   const m = new Map();
+  const W = packs();
   for (const [r, b] of picked()) for (const i of r.ing) {
-    const k = key(i.n); if (!k) continue;
+    const [it, sw] = wMatch(i.n, r.id), k = sw ? key(it.label) : key(i.n); if (!k) continue;
     let e = m.get(k);
-    if (!e) { e = {k, name: nice(k, i.n), cat: catOf(i.n), tot: {}, raw: [], some: false, rec: new Set(), opt: true}; m.set(k, e); }
+    if (!e) { e = {k, name: sw ? it.label : nice(k, i.n), cat: catOf(sw ? it.label : i.n), tot: {}, raw: [], some: false, rec: new Set(), opt: true}; m.set(k, e); }
+    if (it && !e.pk && !i.o) { const w = W.items.get(it.k); if (w && w.it.p) e.pk = w; }
+    if (sw) (e.swaps = e.swaps || new Set()).add(clean(i.n).replace(/ or .*$/, '') + ' in ' + short(r.name));
     if (!i.o) e.opt = false;
     e.rec.add(short(r.name));
     const n = num(i.a);
@@ -205,14 +269,17 @@ function shop() {
   return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 const weee = n => 'https://www.weee.com/en/search?keyword=' + encodeURIComponent(n);
+const packLine = w => w.n + ' × ' + w.it.p.name + ' (' + money(w.it.p.price) + (perUnit(w.it.p) ? ', ' + perUnit(w.it.p) : '') + ')';
 function toggleHave(k) { const i = S.pantry.indexOf(k); i >= 0 ? S.pantry.splice(i, 1) : S.pantry.push(k); save(); renderWeek(); }
 function claudeText(items) {
-  const st = S.set, m = meals(), days = m / (st.people * st.meals);
+  const st = S.set, days = packs().packMeals / (st.people * st.meals);
   return ['Fill my Weee cart for these Woks of Life recipes:',
     ...picked().map(([r, b]) => '- ' + short(r.name) + (b > 1 ? ' ×' + b : '') + ' (' + r.url + ')'), '', 'To buy:',
-    ...items.filter(e => !e.have).map(e => '- ' + e.name + (e.amt ? ': ' + e.amt : '') + (e.opt ? ' (optional)' : '') + ' (' + [...e.rec].join(', ') + ')'), '',
+    ...items.filter(e => !e.have).map(e => '- ' + e.name + (e.amt ? ': ' + e.amt : '') + (e.opt ? ' (optional)' : '') + ' (' + [...e.rec].join(', ') + ')' +
+      (e.pk ? '\n  Buy ' + packLine(e.pk) + ', ' + e.pk.it.p.url : '')), '',
+    'For each item, buy the cheapest per pound on Weee. The packs above were the cheapest on ' + WEEE.checked + '; if one is gone or another is cheaper per pound now, take that.', '',
     'Already have: ' + (items.filter(e => e.have).map(e => e.name.toLowerCase()).join(', ') || 'nothing listed'), '',
-    'This should last ' + ppl(st.people) + ', ' + st.meals + ' meal' + (st.meals > 1 ? 's' : '') + ' a day, ' + dur(days) + '.'].join('\n');
+    'With those packs, this should last ' + ppl(st.people) + ', ' + st.meals + ' meal' + (st.meals > 1 ? 's' : '') + ' a day, ' + dur(days) + '.'].join('\n');
 }
 async function copy(text, btn) {
   try { await navigator.clipboard.writeText(text); const t = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => btn.textContent = t, 1600); }
@@ -226,26 +293,41 @@ function seg(label, k, opts) {
 function renderWeek() {
   const v = $('#v-w'), P = picked();
   if (!P.length) { v.replaceChildren(h('p', {class: 'empty', text: 'Nothing picked yet. Tap “+ This week” on the recipes you want to cook.'})); return; }
-  const st = S.set, m = meals(), target = st.weeks * 7, days = m / (st.people * st.meals), ratio = days / target;
+  const st = S.set, W = packs(), per = st.people * st.meals, target = st.weeks * 7;
+  const m0 = meals(), m = Math.max(m0, W.packMeals), days0 = m0 / per, days = m / per, ratio = days / target, more = m > m0 * 1.1;
   const max = Math.max(target * 1.6, days * 1.05), col = ratio < .9 ? 'var(--warn)' : ratio > 1.25 ? 'var(--accent)' : 'var(--good)';
-  const short_ = Math.ceil(target * st.people * st.meals - m), extra = Math.floor(m - target * st.people * st.meals);
+  const short_ = Math.ceil(target * per - m), extra = Math.floor(m - target * per);
   const fresh = P.some(([r]) => r.ing.some(i => catOf(i.n) === 'Meat & seafood'));
+  // the pack that adds the most extra food
+  let big = null, bv = 0;
+  for (const [r, b] of P) { const s = W.stretch[r.id], v = mealsOf(r, s.times - b); if (s.by && v > bv) { bv = v; big = s.by; } }
+  const bigTxt = big ? ', mostly the ' + amtOf(big.left, big.it) + ' of ' + big.it.label.toLowerCase() + ' left from the ' + (big.it.h.base === 'ct' ? 'carton' + (big.n > 1 ? 's' : '') : lbs(big.it.p.size) + ' pack' + (big.n > 1 ? 's' : '')) : '';
   const verdict = ratio < .9 ? 'Too little: about ' + short_ + ' meal' + (short_ === 1 ? '' : 's') + ' short. Add a recipe or tap + to make one twice.'
-    : ratio > 1.25 ? 'More than you need: about ' + extra + ' extra meals. Fine if you freeze some, or drop a recipe.'
+    : ratio > 1.25 ? 'More than you need: about ' + extra + ' extra meals' + (more ? bigTxt : '') + '. Freeze the extra, or drop a recipe.'
     : 'About right for ' + (st.weeks === 1 ? '1 week' : st.weeks + ' weeks') + '.';
+  const cookMore = more ? P.filter(([r, b]) => Math.floor(W.stretch[r.id].times + 1e-9) > b) : [];
   const alt = st.people === 1 ? 2 : 1;
   const items = shop(), buy = items.filter(e => !e.have), had = items.filter(e => e.have);
   const cats = CATS.map(c => c[0]).filter(c => buy.some(e => e.cat === c));
+  const pk = w => {
+    const p = w.it.p, used = w.need > 0 ? (w.left > 0.04 * w.bought ? 'about ' + amtOf(w.left, w.it) + ' left over' + (w.it.h.base !== 'ct' && p.est ? ' (sizes are a guess)' : '') : 'you use all of it') : '';
+    return h('div', {class: 'pk'}, 'Buy ', h('b', null, w.n + ' × ' + p.name), ' · ' + money(w.n * p.price) + (perUnit(p) ? ' (' + perUnit(p) + ')' : '') + (used ? ' · ' + used : ''));
+  };
   const row = (e, isHave) => h('div', {class: 'item'},
     h('button', {class: 'have', onclick: () => toggleHave(e.k), 'aria-label': (isHave ? 'Need ' : 'Already have ') + e.name}, isHave ? 'Need it' : 'Have it'),
-    h('div', null, h('span', {class: 'n'}, e.name + ' '), h('span', {class: 'amt u', text: e.amt}), e.opt ? h('span', {class: 'u', text: ' (optional)'}) : null, h('div', {class: 'u', text: [...e.rec].join(', ')})),
-    isHave ? h('span') : h('a', {class: 'weee', href: weee(e.name), target: '_blank', rel: 'noopener'}, 'Weee ↗'));
+    h('div', null, h('span', {class: 'n'}, e.name + ' '), h('span', {class: 'amt u', text: e.amt}), e.opt ? h('span', {class: 'u', text: ' (optional)'}) : null,
+      !isHave && e.pk ? pk(e.pk) : null, e.swaps ? h('div', {class: 'u', text: 'Instead of the ' + [...e.swaps].join(', ') + ', as you make it'}) : null,
+      h('div', {class: 'u', text: [...e.rec].join(', ')})),
+    isHave ? h('span') : h('a', {class: 'weee', href: e.pk ? e.pk.it.p.url : weee(e.name), target: '_blank', rel: 'noopener', 'aria-label': (e.pk ? 'Open on Weee: ' : 'Search Weee for ') + e.name}, 'Weee ↗'));
+  const priced = buy.filter(e => e.pk), cost = priced.reduce((a, e) => a + e.pk.cost, 0);
   const bCopy = h('button', {class: 'primary', onclick: e => copy(claudeText(items), e.currentTarget)}, 'Copy list for Claude');
   v.replaceChildren(
     h('div', {class: 'panel'}, h('h2', null, 'This week (' + P.length + ')'),
       h('div', {class: 'rows'}, P.map(([r, b]) => h('div', {class: 'row'}, img(r),
         h('div', null, h('b', null, h('a', {href: r.url, target: '_blank', rel: 'noopener'}, short(r.name))),
-          h('span', {class: 'meta', text: 'serves ' + r.serv + (b > 1 ? ' · making it ' + b + ' times' : '')})),
+          h('span', {class: 'meta', text: 'serves ' + r.serv + (b > 1 ? ' · making it ' + b + ' times' : '')}),
+          (s => s.by && Math.floor(s.times * 2 + 1e-9) / 2 > b ? h('span', {class: 'meta cov'}, 'What you buy covers ' + timesText(s.times) + ' (the ' + s.by.it.label.toLowerCase() + ' pack)',
+            Math.floor(s.times + 1e-9) > b ? h('button', {class: 'ghost sm', onclick: () => { S.picks[r.id] = Math.min(6, Math.floor(s.times + 1e-9)); save(); renderWeek(); renderBar(); }}, 'Make ×' + Math.min(6, Math.floor(s.times + 1e-9))) : null) : null)(W.stretch[r.id])),
         h('div', {class: 'step'},
           h('button', {'aria-label': 'Make ' + short(r.name) + ' fewer times', onclick: () => { if (b <= 1) delete S.picks[r.id]; else S.picks[r.id] = b - 1; save(); renderWeek(); renderBar(); renderGrid(); }}, b <= 1 ? '✕' : '−'),
           h('span', {text: '×' + b}),
@@ -256,17 +338,24 @@ function renderWeek() {
         seg('Meals a day from these', 'meals', [[1, '1'], [2, '2'], [3, '3']]),
         seg('Shopping for', 'weeks', [[1, '1 week'], [2, '2 weeks'], [3, '3 weeks'], [4, '4 weeks']]),
         seg('Portions', 'portion', [['main', 'One dish is the meal'], ['shared', 'Shared with other dishes']])),
-      h('p', {class: 'big', text: 'Lasts ' + ppl(st.people) + ' ' + dur(days)}),
-      h('p', {class: 'meta', text: 'About ' + Math.round(m) + ' meals in total. For ' + ppl(alt) + ': ' + dur(m / (alt * st.meals)) + '.'}),
-      h('div', {class: 'track', role: 'img', 'aria-label': dur(days) + ' of food against ' + target + ' days you’re shopping for'},
-        h('div', {class: 'fill', style: 'width:' + Math.min(100, days / max * 100) + '%;background:' + col}),
+      h('p', {class: 'big', text: (more ? 'What you buy lasts ' : 'Lasts ') + ppl(st.people) + ' ' + dur(days)}),
+      h('p', {class: 'meta', text: more
+        ? 'Cooked as picked, the recipes make about ' + Math.round(m0) + ' meals (' + dur(days0) + '). Weee’s packs are bigger than the recipes need, so the food you bring home makes about ' + Math.round(m) + ' meals if you cook the rest the same way.'
+        : 'About ' + Math.round(m) + ' meals in total. Weee’s packs match what the recipes need.'}),
+      h('p', {class: 'meta', text: 'For ' + ppl(alt) + ': ' + dur(m / (alt * st.meals)) + '.'}),
+      h('div', {class: 'track', role: 'img', 'aria-label': (more ? dur(days0) + ' as picked, ' : '') + dur(days) + ' of food from the packs, against ' + target + ' days you’re shopping for'},
+        more ? h('div', {class: 'fill pale', style: 'width:' + Math.min(100, days / max * 100) + '%;background:' + col}) : null,
+        h('div', {class: 'fill', style: 'width:' + Math.min(100, (more ? days0 : days) / max * 100) + '%;background:' + col}),
         h('div', {class: 'tick', style: 'left:' + (target / max * 100) + '%'})),
       h('div', {class: 'scale'}, h('span', null, '0'), h('span', {class: 'mark', style: 'left:' + (target / max * 100) + '%'}, '▲ ' + (st.weeks === 1 ? '1 week' : st.weeks + ' weeks')), h('span', null, Math.round(max) + ' days')),
+      more ? h('p', {class: 'meta key'}, h('i', {class: 'sw', style: 'background:' + col}), 'cooked as picked  ', h('i', {class: 'sw pale', style: 'background:' + col}), 'what the packs can make') : null,
       h('p', {class: 'verdict', style: 'color:' + col, text: verdict}),
+      cookMore.length && ratio <= 1.25 ? h('p', {class: 'meta', text: 'To use up the packs: ' + cookMore.map(([r]) => short(r.name) + ' ' + timesText(W.stretch[r.id].times)).join(', ') + '. Tap Make × on a recipe above.'}) : null,
       h('p', {class: 'meta', text: (st.portion === 'main' ? 'Woks of Life sizes recipes for a meal shared with other dishes, so when one dish is the whole meal, a recipe that serves 4 counts as about 3 meals.' : 'Counting servings as the recipes say.') +
         (fresh && st.weeks > 1 ? ' Fresh meat and seafood keep 1 to 2 days in the fridge, so freeze what you’ll cook later.' : '')})),
     h('div', {class: 'panel'}, h('h2', null, 'Buy on Weee'),
-      h('p', {class: 'meta', text: buy.length + ' things to buy. Weee ↗ searches Weee for it. Tap Have it for anything already at home.'}),
+      h('p', {class: 'meta', text: buy.length + ' things to buy. For fresh food the list picks the cheapest pack per pound on Weee (checked ' + new Date(WEEE.checked + 'T12:00').toLocaleDateString('en-US', {month: 'short', day: 'numeric'}) + '; prices change), and Weee ↗ opens it. For the rest, Weee ↗ searches Weee. Tap Have it for anything already at home.'}),
+      priced.length ? h('p', {class: 'meta', text: 'Those ' + priced.length + ' packs come to about ' + money(cost) + '. Sauces and the rest aren’t counted.'}) : null,
       cats.map(c => [h('div', {class: 'cat', text: c}), buy.filter(e => e.cat === c).map(e => row(e, false))]),
       had.length ? h('details', {class: 'had'}, h('summary', null, 'Already have (' + had.length + ')'), had.map(e => row(e, true))) : null,
       h('div', {class: 'btns'}, bCopy, h('a', {class: 'ghost', href: 'https://www.weee.com/en/cart', target: '_blank', rel: 'noopener', style: 'text-decoration:none;align-self:center'}, 'Open Weee cart'),
@@ -280,7 +369,7 @@ function confirmClear() { const now = Date.now(); if (now - clearArm < 3000) ret
 function renderBar() {
   const n = picked().length; $('#wk-n').textContent = n ? '(' + n + ')' : '';
   const bar = $('#bar'); bar.hidden = !n || view === 'w';
-  if (n) { const st = S.set; $('#bar-t').textContent = n + ' recipe' + (n > 1 ? 's' : '') + ' · lasts ' + ppl(st.people) + ' ' + dur(meals() / (st.people * st.meals)); }
+  if (n) { const st = S.set; $('#bar-t').textContent = n + ' recipe' + (n > 1 ? 's' : '') + ' · lasts ' + ppl(st.people) + ' ' + dur(Math.max(meals(), packs().packMeals) / (st.people * st.meals)); }
 }
 function show(v) {
   view = v; $('#tab-r').setAttribute('aria-selected', String(v === 'r')); $('#tab-w').setAttribute('aria-selected', String(v === 'w'));
