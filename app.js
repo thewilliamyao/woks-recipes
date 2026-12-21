@@ -158,7 +158,7 @@ function card(r) {
     h('div', {class: 'b'},
       r.src === 'added' && !r.rating ? h('span', {class: 'new', text: 'NEW'}) : null,
       h('h3', null, h('a', {href: r.url, target: '_blank', rel: 'noopener', title: r.name}, short(r.name))),
-      h('p', {class: 'meta', text: [r.time ? r.time + ' min' : '', r.serv ? 'serves ' + r.serv : ''].filter(Boolean).join(' · ')}),
+      h('p', {class: 'meta', text: [+r.time > 0 ? r.time + ' min' : '', +num(String(r.serv)) > 0 ? 'serves ' + r.serv : ''].filter(Boolean).join(' · ')}),
       r.why ? h('p', {class: 'why', text: r.why}) : null,
       r.note ? h('p', {class: 'note', text: r.note}) : null,
       PREP[r.id] ? h('details', {class: 'prep'}, h('summary', null, 'Meal prep tips'), h('ul', null, PREP[r.id].map(t => h('li', null, t)))) : null,
@@ -301,14 +301,38 @@ function toRecipe(d) {
     ing: (c.ingredients_flat || []).filter(i => i.type === 'ingredient' && i.name).map(i => Object.assign({t: i.id, n: dec(i.name), a: dec(i.amount), u: dec(i.unit)}, /optional/i.test(dec(i.notes) + ' ' + dec(i.name)) ? {o: 1} : {})),
     course: d.wprm_course || [], cuisine: d.wprm_cuisine || [], kw: d.wprm_keyword || []};
 }
+// words in the craving box that mean "fast", and filler words to ignore
+const QUICK = /\b(quick|fast|easy|weeknight|simple)\b/gi;
+const STOP = new Set(['and', 'or', 'with', 'the', 'a', 'an', 'some', 'something', 'want', 'craving', 'crave', 'like', 'food', 'dish', 'dishes', 'recipe', 'recipes', 'for', 'me', 'of', 'in']);
+const SUGG = ['Spicy', 'Noodles', 'Soup', 'Beef', 'Chicken', 'Tofu', 'Seafood', 'Cold dishes', 'Quick'];
+function craving() {
+  const raw = $('#crave').value.trim();
+  const quick = QUICK.test(raw); QUICK.lastIndex = 0;
+  const words = [...new Set(raw.replace(QUICK, ' ').toLowerCase().replace(/[^\p{L}\p{N}\s,'-]/gu, ' ').split(/[,\s]+/).filter(w => w.length > 1 && !STOP.has(w)))].slice(0, 5);
+  return {raw, quick, words};
+}
+function moreLabel() {
+  const {raw} = craving();
+  $('#more').textContent = raw ? 'Add 20: ' + (raw.length > 22 ? raw.slice(0, 21) + '…' : raw) : 'Add 20 like what I love';
+  const have = raw.toLowerCase();
+  for (const b of document.querySelectorAll('#sugg button')) b.setAttribute('aria-pressed', String(have.includes(b.textContent.toLowerCase())));
+}
+function suggestions() {
+  $('#sugg').replaceChildren(...SUGG.map(w => h('button', {class: 'ghost', 'aria-pressed': 'false', onclick: () => {
+    const el = $('#crave'), v = el.value, re = new RegExp('(^|[,\\s]+)' + w + '(?=$|[,\\s])', 'i');
+    el.value = re.test(v) ? v.replace(re, '').replace(/^[,\s]+/, '') : (v.trim() ? v.trim() + ' ' : '') + w.toLowerCase();
+    moreLabel();
+  }}, w)));
+}
 async function addMore() {
   const btn = $('#more'), say = t => { $('#more-st').textContent = t; };
+  const {raw, quick, words} = craving(), crave = words.length > 0, phrase = words.join(' ');
   btn.disabled = true;
   try {
     const W = r => r.rating === 'love' ? 3 : r.rating === 'fine' ? 1 : r.rating === 'nope' ? -2 : (S.picks[r.id] ? .5 : 0);
     const liked = all().filter(r => W(r) > 0);
-    if (!liked.some(r => r.rating === 'love' || r.rating === 'fine')) throw new Error('Tap ♥ on a few recipes you’d make again first, so I know what you like.');
-    say('Looking at what you love…');
+    if (!crave && !liked.some(r => r.rating === 'love' || r.rating === 'fine')) throw new Error('Tap ♥ on a few recipes you’d make again first, or type what you’re craving.');
+    say(crave ? 'Looking for “' + raw + '”…' : 'Looking at what you love…');
     const tw = {}, cw = {}, uw = {}; let tot = 0;
     for (const r of all()) {
       const w = W(r); if (!w) continue; if (w > 0) tot += w;
@@ -318,44 +342,66 @@ async function addMore() {
     }
     const pos = Object.keys(tw).filter(t => tw[t] > 0).sort((a, b) => tw[b] - tw[a]).slice(0, 100);
     const [terms, courses] = await Promise.all([
-      j(API + 'wprm_ingredient?per_page=100&include=' + pos.join(',') + '&_fields=id,name,count'),
+      pos.length ? j(API + 'wprm_ingredient?per_page=100&include=' + pos.join(',') + '&_fields=id,name,count') : [],
       j(API + 'wprm_course?per_page=100&_fields=id,name')]);
     const idf = {}, tname = {};
     for (const t of terms) { idf[t.id] = Math.log(1430 / (1 + t.count)); tname[t.id] = dec(t.name); }
-    const bad = new Set(courses.filter(c => SKIP_COURSE.test(dec(c.name))).map(c => c.id));
-    // the 6 most telling ingredients every time, plus 6 more that change with each tap so the button keeps finding new recipes
-    const ranked = pos.filter(t => idf[t] != null && idf[t] > 1).sort((a, b) => tw[b] * idf[b] - tw[a] * idf[a]);
-    const off = 6 + (6 * (S.batches || 0)) % Math.max(1, ranked.length - 6);
-    const q = [...ranked.slice(0, 6), ...ranked.slice(off, off + 6)];
-    say('Searching Woks of Life for recipes with ' + q.slice(0, 3).map(t => tname[t]).join(', ') + '…');
+    // with a craving, only skip pet treats and how-tos (if you type "dessert", you get dessert)
+    const bad = new Set(courses.filter(c => (crave ? /dog|how to/i : SKIP_COURSE).test(dec(c.name))).map(c => c.id));
     const F = 'id,link,title,wprm_course,wprm_cuisine,wprm_ingredient,recipe.total_time';
-    const lists = await Promise.all(q.map(t => j(API + 'wprm_recipe?per_page=100&wprm_ingredient=' + t + '&_fields=' + F)));
+    const search = (s, p = 1) => j(API + 'wprm_recipe?per_page=100&page=' + p + '&search=' + encodeURIComponent(s) + '&_fields=' + F).catch(() => []);
+    let lists, full = new Set(), hits = {};
+    if (crave) {
+      // the whole craving at once (every word must appear), then each word on its own
+      const [a, b, ...each] = await Promise.all([search(phrase), search(phrase, 2), ...(words.length > 1 ? words.map(w => search(w)) : [])]);
+      for (const c of [...a, ...b]) full.add(c.id);
+      each.forEach(l => l.forEach(c => { hits[c.id] = (hits[c.id] || 0) + 1; }));
+      lists = [a, b, ...each];
+    } else {
+      // the 6 most telling ingredients every time, plus 6 more that change with each tap so the button keeps finding new recipes
+      const ranked = pos.filter(t => idf[t] != null && idf[t] > 1).sort((a, b) => tw[b] * idf[b] - tw[a] * idf[a]);
+      const off = 6 + (6 * (S.batches || 0)) % Math.max(1, ranked.length - 6);
+      const q = [...ranked.slice(0, 6), ...ranked.slice(off, off + 6)];
+      say('Searching Woks of Life for recipes with ' + q.slice(0, 3).map(t => tname[t]).join(', ') + '…');
+      lists = await Promise.all(q.map(t => j(API + 'wprm_recipe?per_page=100&wprm_ingredient=' + t + '&_fields=' + F)));
+    }
     const have = new Set([...Object.keys(S.recipes), ...S.seen].map(String)), cand = new Map();
     for (const c of lists.flat()) if (!have.has(String(c.id))) cand.set(c.id, c);
+    const wantsFriedRice = words.includes('fried') && words.includes('rice');
     const scored = [];
     for (const c of cand.values()) {
-      const title = dec(c.title && c.title.rendered);
-      if ((c.wprm_course || []).some(x => bad.has(x)) || /fried rice/i.test(title)) continue;
+      const title = dec(c.title && c.title.rendered), lt = title.toLowerCase();
+      if ((c.wprm_course || []).some(x => bad.has(x)) || (/fried rice/i.test(title) && !wantsFriedRice)) continue;
       const ing = c.wprm_ingredient || [];
       let s = 0; for (const t of ing) if (tw[t]) s += tw[t] * (idf[t] ?? 1);
       s /= Math.sqrt(Math.max(6, ing.length));
-      s += (c.wprm_course || []).reduce((a, x) => a + (cw[x] || 0), 0) / tot * 1.5;
-      s += (c.wprm_cuisine || []).reduce((a, x) => a + (uw[x] || 0), 0) / tot;
+      if (tot) {
+        s += (c.wprm_course || []).reduce((a, x) => a + (cw[x] || 0), 0) / tot * 1.5;
+        s += (c.wprm_cuisine || []).reduce((a, x) => a + (uw[x] || 0), 0) / tot;
+      }
       const tt = +((c.recipe || {}).total_time || 0);
-      if (tt > 90) continue;
+      if (quick && tt > 30) continue;
+      if (!crave && tt > 90) continue;
       if (tt && tt <= 20) s += 1; else if (tt && tt <= 35) s += .5; else if (tt > 60) s -= 3; else if (tt > 45) s -= 1;
+      if (crave) {
+        // how well it matches the craving counts most; your taste breaks ties
+        const inTitle = words.filter(w => lt.includes(w)).length, h_ = hits[c.id] || 0;
+        // every word must match; with 3 or more words, all but one is enough
+        if (!full.has(c.id) && !(words.length >= 3 && h_ >= words.length - 1)) continue;
+        s = (full.has(c.id) ? 4 : 0) + h_ * 1.5 + inTitle * 3 + s * .6;
+      }
       let main = null, mv = 0; for (const t of ing) { const v = (tw[t] || 0) * (idf[t] || 0); if (v > mv) { mv = v; main = t; } }
       scored.push({c, s, main});
     }
     scored.sort((a, b) => b.s - a.s);
     const chosen = [], per = {};
-    for (const x of scored) { if (x.main && (per[x.main] || 0) >= 4) continue; per[x.main] = (per[x.main] || 0) + 1; chosen.push(x); if (chosen.length === 26) break; }
+    for (const x of scored) { if (!crave && x.main && (per[x.main] || 0) >= 4) continue; per[x.main] = (per[x.main] || 0) + 1; chosen.push(x); if (chosen.length === 26) break; }
     for (const x of scored) { if (chosen.length >= 26) break; if (!chosen.includes(x)) chosen.push(x); }
-    if (!chosen.length) throw new Error('No new recipes found this time. Try ♥ on a different kind of dish.');
+    if (!chosen.length) throw new Error(crave ? 'No new Woks of Life recipes match “' + raw + '”' + (quick ? ' under 30 minutes' : '') + '. Try fewer or different words.' : 'No new recipes found this time. Try ♥ on a different kind of dish.');
     say('Getting ingredients and servings for ' + Math.min(20, chosen.length) + ' recipes…');
     const FF = 'id,link,wprm_course,wprm_cuisine,wprm_keyword,wprm_ingredient,recipe.name,recipe.image_url,recipe.servings,recipe.total_time,recipe.ingredients_flat';
     const det = await j(API + 'wprm_recipe?per_page=30&include=' + chosen.map(x => x.c.id).join(',') + '&_fields=' + FF);
-    window.__addDebug = {candidates: cand.size, scored: scored.length, chosen: chosen.length, details: det.length};
+    window.__addDebug = {words, quick, candidates: cand.size, scored: scored.length, chosen: chosen.length, details: det.length};
     const by = new Map(det.map(d => [d.id, d])), now = Date.now(), loved = all().filter(r => r.rating === 'love' || r.rating === 'fine');
     let n = 0;
     chosen.forEach((x, i) => {
@@ -364,12 +410,13 @@ async function addMore() {
       const ids = new Set(d.wprm_ingredient || []);
       let best = null, bv = 0;
       for (const l of loved) { let v = 0; for (const t of new Set(l.ing.map(i => i.t))) if (ids.has(t)) v += (idf[t] || 0) * (l.rating === 'love' ? 2 : 1); if (v > bv) { bv = v; best = l; } }
-      if (best) r.why = 'Like ' + short(best.name);
+      r.why = crave || quick ? 'For “' + raw + '”' : best ? 'Like ' + short(best.name) : '';
       S.recipes[r.id] = r; S.seen.push(r.id); n++;
     });
-    S.batches = (S.batches || 0) + 1;
+    if (!crave) S.batches = (S.batches || 0) + 1;
     save(); filter = 'new'; renderGrid(); renderBar();
-    say('Added ' + n + ' recipes. They’re under New. Tap ♥, OK or ✕ on them so the next 20 fit you better.');
+    say(crave || quick ? 'Added ' + n + ' recipe' + (n === 1 ? '' : 's') + ' for “' + raw + '”' + (n < 20 ? ', all the new ones Woks of Life has' + (words.length > 1 ? '. Fewer words find more' : '') : '') + '. They’re at the top of New.'
+      : 'Added ' + n + ' recipes. They’re under New. Tap ♥, OK or ✕ on them so the next 20 fit you better.');
   } catch (e) {
     say(e.message && !/Failed to fetch|NetworkError|Load failed/i.test(e.message) ? e.message : 'Couldn’t reach Woks of Life. Check your connection and try again.');
   } finally { btn.disabled = false; }
@@ -380,5 +427,8 @@ $('#tab-r').onclick = () => show('r');
 $('#tab-w').onclick = () => show('w');
 $('#buy').onclick = () => show('w');
 $('#more').onclick = addMore;
+$('#crave').oninput = moreLabel;
+$('#crave').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addMore(); } };
+suggestions();
 $('#q').oninput = renderGrid;
 save(); renderGrid(); renderBar();
