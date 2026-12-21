@@ -17,13 +17,18 @@ h2{font-size:17px;margin:0 0 8px}
 .tabs button[aria-selected=true]{color:var(--text-primary);border-color:var(--text-primary);font-weight:600}
 .tabs button:focus-visible{outline:2px solid var(--accent)}
 .tools{display:flex;gap:8px;flex-wrap:wrap}
-#q{flex:1 1 220px;min-width:0;font:inherit;padding:9px 12px;border:.5px solid var(--border-strong);border-radius:var(--radius);background:var(--surface-1);color:var(--text-primary)}
+#q,#crave{flex:1 1 220px;min-width:0;font:inherit;padding:9px 12px;border:.5px solid var(--border-strong);border-radius:var(--radius);background:var(--surface-1);color:var(--text-primary)}
 button{font:inherit;color:inherit}
 .primary{font-weight:600;border:0;border-radius:var(--radius);padding:9px 14px;background:var(--accent);color:var(--on-accent);cursor:pointer;white-space:nowrap}
 .primary:disabled{opacity:.6;cursor:progress}
 .ghost{font-size:13px;border:.5px solid var(--border-strong);border-radius:999px;padding:5px 11px;background:var(--surface-1);cursor:pointer}
 .ghost[aria-pressed=true]{background:var(--text-primary);color:var(--bg);border-color:var(--text-primary)}
 .st{font-size:13px;color:var(--text-secondary);min-height:20px;margin:8px 0 0}
+.find{background:var(--surface-1);border:.5px solid var(--border-strong);border-radius:var(--radius);padding:12px 14px 10px;margin:0 0 14px}
+.find .lbl{display:block;font-size:14px;font-weight:600;margin:0 0 8px}
+.find .chips{margin:8px 0 0}
+.find .st:empty{display:none}
+.hint{font-size:12px;color:var(--text-secondary);margin:6px 0 0}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:12px}
 .card{display:flex;flex-direction:column;background:var(--surface-1);border:.5px solid var(--border-strong);border-radius:var(--radius);overflow:hidden}
@@ -80,15 +85,19 @@ details.had summary{cursor:pointer;font-size:13px;color:var(--text-secondary);ma
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 textarea.cp{width:100%;min-height:160px;margin-top:8px;font:12px/1.4 ui-monospace,Menlo,monospace;background:var(--surface-0);color:var(--text-primary);border:.5px solid var(--border-strong);border-radius:8px;padding:8px}
 footer{margin-top:28px}
-@media (max-width:520px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card .b{padding:7px 8px 9px}.acts{gap:4px}.big{font-size:19px}}
+@media (max-width:520px){.tools .primary{flex:1 1 100%}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card .b{padding:7px 8px 9px}.acts{gap:4px}.big{font-size:19px}}
 </style></head><body>
 <main>
 <h1>Woks of Life picker</h1>
 <p class="sub">Pick what to cook this week, then tap Buy on Weee for one shopping list. Recipes and photos from <a href="https://thewoksoflife.com/">The Woks of Life</a>.</p>
 <nav class="tabs" role="tablist"><button role="tab" id="tab-r" aria-selected="true" aria-controls="v-r">Recipes</button><button role="tab" id="tab-w" aria-selected="false" aria-controls="v-w">This week <span id="wk-n"></span></button></nav>
 <section id="v-r" role="tabpanel" aria-labelledby="tab-r">
-<div class="tools"><input id="q" type="search" placeholder="Search recipes or ingredients" aria-label="Search recipes or ingredients"><button id="more" class="primary">Add 20 like what I love</button></div>
-<p id="more-st" class="st" aria-live="polite"></p>
+<div class="find"><label for="crave" class="lbl">Find more on Woks of Life</label>
+<div class="tools"><input id="crave" type="search" enterkeyhint="search" autocomplete="off" placeholder="What are you craving? e.g. spicy noodles" aria-describedby="crave-hint"><button id="more" class="primary">Add 20 like what I love</button></div>
+<div class="chips" id="sugg" role="group" aria-label="Craving ideas"></div>
+<p id="crave-hint" class="hint">Leave it empty for recipes like your ♥ ones. Type words to search for them, best matches for your taste first. “Quick” keeps it under 30 minutes.</p>
+<p id="more-st" class="st" aria-live="polite"></p></div>
+<div class="tools"><input id="q" type="search" placeholder="Search my recipes" aria-label="Search my recipes"></div>
 <div class="chips" id="flt" role="group" aria-label="Show"></div>
 <div id="grid" class="grid"></div>
 </section>
@@ -97,5 +106,5 @@ footer{margin-top:28px}
 </main>
 <div id="bar" class="bar" hidden><div id="bar-t"></div><button id="buy" class="primary">Buy on Weee</button></div>
 <script src="seed.js?v=3"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=8"></script>
 </body></html>
