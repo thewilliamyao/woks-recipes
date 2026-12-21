@@ -1,0 +1,378 @@
+'use strict';
+// Woks of Life picker: pick recipes, rate them, add 20 similar ones, and build one Weee shopping list.
+// Recipe data comes from Woks of Life's own recipe cards. "Add 20" asks their site from this browser,
+// only when tapped; nothing is copied in bulk.
+const API = 'https://thewoksoflife.com/wp-json/wp/v2/';
+const KEY = 'woks-picker-v1';
+const PANTRY_DEFAULT = ['water', 'salt', 'sugar', 'oil', 'light soy sauce', 'soy sauce', 'dark soy sauce', 'oyster sauce',
+  'sesame oil', 'chili oil', 'rice vinegar', 'shaoxing wine', 'white pepper', 'cornstarch', 'baking soda', 'chicken stock',
+  'sha cha sauce', 'chinese black vinegar', 'sesame paste', 'salt and pepper', 'jasmine rice'];
+const PREP = {26344: ['Use boneless thighs in big chunks (about 2 lb for the recipe’s 2¼ lb of wings). Makes about 4 meals with rice.',
+  'Stop reducing the sauce a few minutes early. It thickens in the fridge and when reheated.',
+  'Keep the scallions out. Add them fresh when you reheat.', 'Store rice in its own container.',
+  'Fridge 4 days, freezer about 2 months. Thaw in the fridge overnight.',
+  'Reheat covered with a splash of water (microwave or pan), then add scallions.']};
+const SKIP_COURSE = /dessert|sweet|bak|bread|pizza|drink|beverage|condiment|sauce|stock|dog|how to|holiday|appetizer|snack|dim sum|dumpling/i;
+
+// ---------- small helpers ----------
+const $ = s => document.querySelector(s);
+function h(tag, a, ...kids) {
+  const e = document.createElement(tag);
+  if (a) for (const k in a) {
+    const v = a[k]; if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
+  return e;
+}
+const dec = s => { const t = document.createElement('textarea'); t.innerHTML = String(s || '').replace(/<[^>]+>/g, ''); return t.value.trim(); };
+const short = n => n.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+Recipe\b/i, '').replace(/\s+/g, ' ').trim();
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const thumb = u => u ? u.replace(/\.(jpe?g|png|webp)$/i, '-500x500.$1') : '';
+function img(r, cls) {
+  return h('img', {src: thumb(r.img), alt: '', loading: 'lazy', class: cls, onerror: e => { if (e.target.src !== r.img) e.target.src = r.img; }});
+}
+
+// ingredient names: one key per thing to buy
+const DESC = /^(chopped|minced|raw|fresh|large|medium|small|thin|thinly|sliced|slices?|of|seedless|toasted|boneless|skinless|hot|warm|cold|a|handful|bunch|small to medium|to|1|2|serving|finely)\s+/;
+const SYN = {'green onion': 'scallion', 'spring onion': 'scallion', 'sacha sauce': 'sha cha sauce', 'chinese vinegar': 'chinese black vinegar',
+  'black vinegar': 'chinese black vinegar', 'chinkiang vinegar': 'chinese black vinegar', 'white pepper powder': 'white pepper',
+  'ground white pepper': 'white pepper', 'vegetable oil': 'oil', 'canola oil': 'oil', 'neutral oil': 'oil', 'peanut oil': 'oil',
+  'vegetable or canola oil': 'oil', 'avocado oil': 'oil', 'cooking oil': 'oil', 'shaoxing wine': 'shaoxing wine', 'chicken broth': 'chicken stock',
+  'low sodium chicken stock': 'chicken stock', 'granulated sugar': 'sugar', 'kosher salt': 'salt', 'scallion': 'scallion', 'egg': 'egg'};
+function clean(n) {
+  let s = dec(n).toLowerCase().replace(/\(.*?\)/g, '').replace(/,.*$/, '').replace(/\s+/g, ' ').trim();
+  let prev; do { prev = s; s = s.replace(DESC, ''); } while (s !== prev);
+  return s;
+}
+function key(n) {
+  let s = clean(n);
+  s = s.split(' ').map(w => w.length > 3 && !/ss$/.test(w) ? w.replace(/oes$/, 'o').replace(/s$/, '') : w).join(' ');
+  return SYN[s] || s;
+}
+const NICE = {oil: 'Cooking oil', scallion: 'Scallions', egg: 'Eggs'};
+const nice = (k, n) => NICE[k] || cap(clean(n));
+
+// amounts
+const UF = {'½': .5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': .25, '¾': .75, '⅛': .125, '⅜': .375, '⅝': .625, '⅞': .875};
+function num(a) {
+  if (a == null || a === '') return null;
+  a = String(a).replace(/[½⅓⅔¼¾⅛⅜⅝⅞]/g, m => ' ' + UF[m]).trim();
+  const parts = a.split(/\s*(?:-|–|to)\s*/); const p = parts[parts.length - 1];
+  let t = 0, ok = false;
+  for (const w of p.split(/\s+/)) {
+    if (/^\d+\/\d+$/.test(w)) { const [x, y] = w.split('/'); t += x / y; ok = true; }
+    else if (/^\d*\.?\d+$/.test(w)) { t += +w; ok = true; }
+  }
+  return ok ? t : null;
+}
+const UNIT = {tablespoon: 'tbsp', tablespoons: 'tbsp', tbsp: 'tbsp', tbs: 'tbsp', teaspoon: 'tsp', teaspoons: 'tsp', tsp: 'tsp', cup: 'cup', cups: 'cup',
+  pound: 'lb', pounds: 'lb', lb: 'lb', lbs: 'lb', ounce: 'oz', ounces: 'oz', oz: 'oz', g: 'g', gram: 'g', grams: 'g', kg: 'kg', ml: 'ml',
+  clove: 'clove', cloves: 'clove', slice: 'slice', slices: 'slice', 'thin slices': 'slice'};
+const unitKey = u => { u = (u || '').toLowerCase().replace(/\.$/, '').trim(); return UNIT[u] ?? u; };
+function fmt(x) {
+  if (x >= 10) return String(Math.round(x));
+  const q = Math.round(x * 4) / 4, w = Math.floor(q), f = q - w;
+  const fr = {0: '', .25: '¼', .5: '½', .75: '¾'}[f];
+  return q === 0 ? '<¼' : (w ? w : '') + fr || '0';
+}
+function amountText(tot) {
+  const t = Object.assign({}, tot), out = [];
+  if (t.lb || t.oz) { const oz = (t.oz || 0) + (t.lb || 0) * 16; delete t.lb; delete t.oz; out.push(oz >= 16 ? fmt(oz / 16) + ' lb' : fmt(oz) + ' oz'); }
+  if (t.g || t.kg) { const g = (t.g || 0) + (t.kg || 0) * 1000; delete t.g; delete t.kg; out.push(g >= 1000 ? fmt(g / 1000) + ' kg' : Math.round(g) + ' g'); }
+  if (t.tsp || t.tbsp || t.cup) {
+    const tsp = (t.tsp || 0) + (t.tbsp || 0) * 3 + (t.cup || 0) * 48; delete t.tsp; delete t.tbsp; delete t.cup;
+    out.push(tsp >= 36 ? fmt(tsp / 48) + ' cup' : tsp >= 3 ? fmt(tsp / 3) + ' tbsp' : fmt(tsp) + ' tsp');
+  }
+  for (const [u, v] of Object.entries(t)) {
+    if (!u) { out.push(fmt(v)); continue; }
+    const plural = v !== 1 && /^(clove|slice)$/.test(u) ? u + 's' : u;
+    out.push(fmt(v) + ' ' + plural);
+  }
+  return out.join(' + ');
+}
+const CATS = [
+  ['Sauces & seasonings', /\b(sauce|oil|vinegar|wine|paste|powder|seasoning|salt|sugar|stock|broth|extract|flakes|peppercorns?|spice|msg|honey|syrup|white pepper|black pepper|sesame seeds?|butter)\b/],
+  ['Meat & seafood', /\b(chicken|beef|pork|shrimp|prawns?|fish|salmon|cod|tilapia|lamb|duck|steak|belly|sausage|bacon|ham|scallops?|squid|crab|clams?|mussels?|lobster|turkey|ribs?|wings?|thighs?|breast)\b/],
+  ['Noodles, rice & dry goods', /\b(noodles?|rice|flour|starch|cornstarch|wrappers?|spaghetti|pasta|vermicelli|bread|panko|baking soda)\b/],
+  ['Eggs & tofu', /\b(eggs?|tofu|bean curd|yuba)\b/],
+  ['Produce', /\b(scallions?|onions?|shallots?|garlic|ginger|cabbage|bok choy|choy|mushrooms?|enoki|shiitake|peppers?|tomato(es)?|cucumbers?|spinach|cilantro|carrots?|potato(es)?|chives?|lettuce|broccoli|sprouts?|eggplants?|celery|corn|basil|limes?|lemons?|chil(i|ies|e|es)|jalapeños?|zucchini|beans?|peas?|lotus|radish|daikon|greens|kale|leeks?|squash|herbs?|mint)\b/],
+  ['Other', /./]];
+const catOf = n => CATS.find(c => c[1].test(clean(n)))[0];
+
+// ---------- state ----------
+let S = load(), filter = 'all', view = 'r';
+function load() {
+  let s; try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  s = s || {}; s.recipes = s.recipes || {}; s.picks = s.picks || {}; s.seen = s.seen || [];
+  s.pantry = s.pantry || PANTRY_DEFAULT.map(key);
+  s.set = Object.assign({people: 1, meals: 2, weeks: 1, portion: 'main'}, s.set || {});
+  // seed recipes get Woks of Life's latest data, but keep your own rating
+  for (const r of (window.SEED || [])) { const old = s.recipes[r.id]; s.recipes[r.id] = Object.assign({}, r, old && 'rating' in old ? {rating: old.rating} : {}); }
+  return s;
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+const all = () => Object.values(S.recipes);
+const picked = () => Object.entries(S.picks).map(([id, b]) => [S.recipes[id], b]).filter(x => x[0]);
+
+// ---------- how long it lasts ----------
+function meals() {
+  let m = 0;
+  for (const [r, b] of picked()) {
+    const s = num(String(r.serv)) || 2;
+    m += (s <= 2 || S.set.portion === 'shared') ? s * b : s * b * 2 / 3;
+  }
+  return m;
+}
+function dur(d) {
+  if (d < 1) return 'less than a day';
+  if (d < 6.5) { const n = Math.round(d); return 'about ' + n + ' day' + (n === 1 ? '' : 's'); }
+  const w = Math.round(d / 7 * 2) / 2;
+  return 'about ' + (w === Math.floor(w) ? w : (Math.floor(w) || '') + '½') + ' week' + (w > 1 ? 's' : '');
+}
+const ppl = p => p === 1 ? '1 person' : p + ' people';
+
+// ---------- recipes view ----------
+function visible() {
+  const q = $('#q').value.trim().toLowerCase();
+  let list = all().filter(r => {
+    if (filter === 'hidden') return r.rating === 'nope';
+    if (r.rating === 'nope') return false;
+    if (filter === 'loved') return r.rating === 'love';
+    if (filter === 'new') return r.src === 'added' && !r.rating;
+    if (filter === 'picked') return !!S.picks[r.id];
+    return true;
+  });
+  if (q) list = list.filter(r => r.name.toLowerCase().includes(q) || r.ing.some(i => clean(i.n).includes(q)));
+  const rank = r => r.rating === 'love' ? 0 : r.rating === 'fine' ? 1 : 2;
+  return list.sort((a, b) => rank(a) - rank(b) || (b.added || 0) - (a.added || 0) || (a.rank || 0) - (b.rank || 0));
+}
+function card(r) {
+  const p = !!S.picks[r.id];
+  const rate = (k, label, txt) => h('button', {class: 'rate ' + k, 'aria-pressed': String(r.rating === k), 'aria-label': label + ': ' + short(r.name), title: label,
+    onclick: () => { r.rating = r.rating === k ? null : k; if (k === 'nope' && r.rating) delete S.picks[r.id]; save(); refresh(r.id); }}, txt);
+  return h('article', {class: 'card' + (p ? ' picked' : ''), 'data-id': r.id},
+    img(r),
+    h('div', {class: 'b'},
+      r.src === 'added' && !r.rating ? h('span', {class: 'new', text: 'NEW'}) : null,
+      h('h3', null, h('a', {href: r.url, target: '_blank', rel: 'noopener', title: r.name}, short(r.name))),
+      h('p', {class: 'meta', text: [r.time ? r.time + ' min' : '', r.serv ? 'serves ' + r.serv : ''].filter(Boolean).join(' · ')}),
+      r.why ? h('p', {class: 'why', text: r.why}) : null,
+      r.note ? h('p', {class: 'note', text: r.note}) : null,
+      PREP[r.id] ? h('details', {class: 'prep'}, h('summary', null, 'Meal prep tips'), h('ul', null, PREP[r.id].map(t => h('li', null, t)))) : null,
+      h('div', {class: 'acts'},
+        h('button', {class: 'pick', 'aria-pressed': String(p), onclick: () => { if (S.picks[r.id]) delete S.picks[r.id]; else S.picks[r.id] = 1; save(); refresh(r.id); }}, p ? '✓ This week' : '+ This week'),
+        rate('love', 'Make again', '♥'), rate('fine', 'It was fine', 'OK'), rate('nope', 'Not for me', '✕'))));
+}
+function chips() {
+  const n = {all: all().filter(r => r.rating !== 'nope').length, loved: all().filter(r => r.rating === 'love').length,
+    new: all().filter(r => r.src === 'added' && !r.rating).length, picked: picked().length, hidden: all().filter(r => r.rating === 'nope').length};
+  const L = [['all', 'All'], ['loved', '♥ Loved'], ['new', 'New'], ['picked', 'This week'], ['hidden', 'Hidden']];
+  $('#flt').replaceChildren(...L.filter(([k]) => k === 'all' || n[k] || filter === k).map(([k, t]) =>
+    h('button', {class: 'ghost', 'aria-pressed': String(filter === k), onclick: () => { filter = k; renderGrid(); }}, t + ' ' + n[k])));
+}
+function renderGrid() {
+  chips();
+  const list = visible();
+  $('#grid').replaceChildren(...(list.length ? list.map(card) : [h('p', {class: 'empty', text: filter === 'new' ? 'No new recipes yet. Tap “Add 20 like what I love”.' : 'Nothing here.'})]));
+}
+function refresh(id) {
+  const old = document.querySelector('.card[data-id="' + id + '"]');
+  if (old) { const keep = visible().some(r => String(r.id) === String(id)); keep ? old.replaceWith(card(S.recipes[id])) : old.remove(); }
+  chips(); renderBar(); if (view === 'w') renderWeek();
+}
+
+// ---------- shopping list ----------
+function shop() {
+  const m = new Map();
+  for (const [r, b] of picked()) for (const i of r.ing) {
+    const k = key(i.n); if (!k) continue;
+    let e = m.get(k);
+    if (!e) { e = {k, name: nice(k, i.n), cat: catOf(i.n), tot: {}, raw: [], some: false, rec: new Set(), opt: true}; m.set(k, e); }
+    if (!i.o) e.opt = false;
+    e.rec.add(short(r.name));
+    const n = num(i.a);
+    if (n != null) { const u = unitKey(i.u); e.tot[u] = (e.tot[u] || 0) + n * b; }
+    else if (i.a) e.raw.push(dec(i.a + (i.u ? ' ' + i.u : '')));
+    else e.some = true;
+  }
+  for (const e of m.values()) {
+    e.amt = [amountText(e.tot), ...e.raw].filter(Boolean).join(' + ');
+    e.have = S.pantry.includes(e.k);
+  }
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+const weee = n => 'https://www.weee.com/en/search?keyword=' + encodeURIComponent(n);
+function toggleHave(k) { const i = S.pantry.indexOf(k); i >= 0 ? S.pantry.splice(i, 1) : S.pantry.push(k); save(); renderWeek(); }
+function claudeText(items) {
+  const st = S.set, m = meals(), days = m / (st.people * st.meals);
+  return ['Fill my Weee cart for these Woks of Life recipes:',
+    ...picked().map(([r, b]) => '- ' + short(r.name) + (b > 1 ? ' ×' + b : '') + ' (' + r.url + ')'), '', 'To buy:',
+    ...items.filter(e => !e.have).map(e => '- ' + e.name + (e.amt ? ': ' + e.amt : '') + (e.opt ? ' (optional)' : '') + ' (' + [...e.rec].join(', ') + ')'), '',
+    'Already have: ' + (items.filter(e => e.have).map(e => e.name.toLowerCase()).join(', ') || 'nothing listed'), '',
+    'This should last ' + ppl(st.people) + ', ' + st.meals + ' meal' + (st.meals > 1 ? 's' : '') + ' a day, ' + dur(days) + '.'].join('\n');
+}
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); const t = btn.textContent; btn.textContent = 'Copied'; setTimeout(() => btn.textContent = t, 1600); }
+  catch (e) { const ta = h('textarea', {class: 'cp', readonly: true, 'aria-label': 'Shopping list text'}); ta.value = text; btn.parentNode.after(ta); ta.select(); }
+}
+function seg(label, k, opts) {
+  return h('div', {class: 'seg'}, h('span', {class: 'lbl', text: label}),
+    h('div', {class: 'sg', role: 'group', 'aria-label': label}, opts.map(([v, t]) =>
+      h('button', {'aria-pressed': String(S.set[k] === v), onclick: () => { S.set[k] = v; save(); renderWeek(); renderBar(); }}, t))));
+}
+function renderWeek() {
+  const v = $('#v-w'), P = picked();
+  if (!P.length) { v.replaceChildren(h('p', {class: 'empty', text: 'Nothing picked yet. Tap “+ This week” on the recipes you want to cook.'})); return; }
+  const st = S.set, m = meals(), target = st.weeks * 7, days = m / (st.people * st.meals), ratio = days / target;
+  const max = Math.max(target * 1.6, days * 1.05), col = ratio < .9 ? 'var(--warn)' : ratio > 1.25 ? 'var(--accent)' : 'var(--good)';
+  const short_ = Math.ceil(target * st.people * st.meals - m), extra = Math.floor(m - target * st.people * st.meals);
+  const fresh = P.some(([r]) => r.ing.some(i => catOf(i.n) === 'Meat & seafood'));
+  const verdict = ratio < .9 ? 'Too little: about ' + short_ + ' meal' + (short_ === 1 ? '' : 's') + ' short. Add a recipe or tap + to make one twice.'
+    : ratio > 1.25 ? 'More than you need: about ' + extra + ' extra meals. Fine if you freeze some, or drop a recipe.'
+    : 'About right for ' + (st.weeks === 1 ? '1 week' : st.weeks + ' weeks') + '.';
+  const alt = st.people === 1 ? 2 : 1;
+  const items = shop(), buy = items.filter(e => !e.have), had = items.filter(e => e.have);
+  const cats = CATS.map(c => c[0]).filter(c => buy.some(e => e.cat === c));
+  const row = (e, isHave) => h('div', {class: 'item'},
+    h('button', {class: 'have', onclick: () => toggleHave(e.k), 'aria-label': (isHave ? 'Need ' : 'Already have ') + e.name}, isHave ? 'Need it' : 'Have it'),
+    h('div', null, h('span', {class: 'n'}, e.name + ' '), h('span', {class: 'amt u', text: e.amt}), e.opt ? h('span', {class: 'u', text: ' (optional)'}) : null, h('div', {class: 'u', text: [...e.rec].join(', ')})),
+    isHave ? h('span') : h('a', {class: 'weee', href: weee(e.name), target: '_blank', rel: 'noopener'}, 'Weee ↗'));
+  const bCopy = h('button', {class: 'primary', onclick: e => copy(claudeText(items), e.currentTarget)}, 'Copy list for Claude');
+  v.replaceChildren(
+    h('div', {class: 'panel'}, h('h2', null, 'This week (' + P.length + ')'),
+      h('div', {class: 'rows'}, P.map(([r, b]) => h('div', {class: 'row'}, img(r),
+        h('div', null, h('b', null, h('a', {href: r.url, target: '_blank', rel: 'noopener'}, short(r.name))),
+          h('span', {class: 'meta', text: 'serves ' + r.serv + (b > 1 ? ' · making it ' + b + ' times' : '')})),
+        h('div', {class: 'step'},
+          h('button', {'aria-label': 'Make ' + short(r.name) + ' fewer times', onclick: () => { if (b <= 1) delete S.picks[r.id]; else S.picks[r.id] = b - 1; save(); renderWeek(); renderBar(); renderGrid(); }}, b <= 1 ? '✕' : '−'),
+          h('span', {text: '×' + b}),
+          h('button', {'aria-label': 'Make ' + short(r.name) + ' more times', onclick: () => { S.picks[r.id] = Math.min(6, b + 1); save(); renderWeek(); renderBar(); }}, '+')))))),
+    h('div', {class: 'panel'}, h('h2', null, 'Will it last?'),
+      h('div', {class: 'sets'},
+        seg('Who’s eating', 'people', [[1, '1'], [2, '2'], [3, '3'], [4, '4']]),
+        seg('Meals a day from these', 'meals', [[1, '1'], [2, '2'], [3, '3']]),
+        seg('Shopping for', 'weeks', [[1, '1 week'], [2, '2 weeks'], [3, '3 weeks'], [4, '4 weeks']]),
+        seg('Portions', 'portion', [['main', 'One dish is the meal'], ['shared', 'Shared with other dishes']])),
+      h('p', {class: 'big', text: 'Lasts ' + ppl(st.people) + ' ' + dur(days)}),
+      h('p', {class: 'meta', text: 'About ' + Math.round(m) + ' meals in total. For ' + ppl(alt) + ': ' + dur(m / (alt * st.meals)) + '.'}),
+      h('div', {class: 'track', role: 'img', 'aria-label': dur(days) + ' of food against ' + target + ' days you’re shopping for'},
+        h('div', {class: 'fill', style: 'width:' + Math.min(100, days / max * 100) + '%;background:' + col}),
+        h('div', {class: 'tick', style: 'left:' + (target / max * 100) + '%'})),
+      h('div', {class: 'scale'}, h('span', null, '0'), h('span', {class: 'mark', style: 'left:' + (target / max * 100) + '%'}, '▲ ' + (st.weeks === 1 ? '1 week' : st.weeks + ' weeks')), h('span', null, Math.round(max) + ' days')),
+      h('p', {class: 'verdict', style: 'color:' + col, text: verdict}),
+      h('p', {class: 'meta', text: (st.portion === 'main' ? 'Woks of Life sizes recipes for a meal shared with other dishes, so when one dish is the whole meal, a recipe that serves 4 counts as about 3 meals.' : 'Counting servings as the recipes say.') +
+        (fresh && st.weeks > 1 ? ' Fresh meat and seafood keep 1 to 2 days in the fridge, so freeze what you’ll cook later.' : '')})),
+    h('div', {class: 'panel'}, h('h2', null, 'Buy on Weee'),
+      h('p', {class: 'meta', text: buy.length + ' things to buy. Weee ↗ searches Weee for it. Tap Have it for anything already at home.'}),
+      cats.map(c => [h('div', {class: 'cat', text: c}), buy.filter(e => e.cat === c).map(e => row(e, false))]),
+      had.length ? h('details', {class: 'had'}, h('summary', null, 'Already have (' + had.length + ')'), had.map(e => row(e, true))) : null,
+      h('div', {class: 'btns'}, bCopy, h('a', {class: 'ghost', href: 'https://www.weee.com/en/cart', target: '_blank', rel: 'noopener', style: 'text-decoration:none;align-self:center'}, 'Open Weee cart'),
+        h('button', {class: 'ghost', onclick: () => { if (confirmClear()) { S.picks = {}; save(); renderWeek(); renderBar(); renderGrid(); } }}, 'Clear this week'))),
+    h('p', {class: 'meta', text: 'Copy list for Claude, then paste it to Claude, and Claude fills your Weee cart with the cheapest good match for each item.'}));
+}
+let clearArm = 0;
+function confirmClear() { const now = Date.now(); if (now - clearArm < 3000) return true; clearArm = now; const b = [...document.querySelectorAll('#v-w .ghost')].pop(); if (b) { b.textContent = 'Tap again to clear'; setTimeout(() => { b.textContent = 'Clear this week'; }, 3000); } return false; }
+
+// ---------- bar and tabs ----------
+function renderBar() {
+  const n = picked().length; $('#wk-n').textContent = n ? '(' + n + ')' : '';
+  const bar = $('#bar'); bar.hidden = !n || view === 'w';
+  if (n) { const st = S.set; $('#bar-t').textContent = n + ' recipe' + (n > 1 ? 's' : '') + ' · lasts ' + ppl(st.people) + ' ' + dur(meals() / (st.people * st.meals)); }
+}
+function show(v) {
+  view = v; $('#tab-r').setAttribute('aria-selected', String(v === 'r')); $('#tab-w').setAttribute('aria-selected', String(v === 'w'));
+  $('#v-r').hidden = v !== 'r'; $('#v-w').hidden = v !== 'w';
+  if (v === 'w') renderWeek(); else renderGrid();
+  renderBar(); window.scrollTo(0, 0);
+}
+
+// ---------- Add 20 like what I love ----------
+async function j(u) {
+  const r = await fetch(u, {credentials: 'omit'});
+  if (!r.ok) throw new Error('Woks of Life answered ' + r.status + '. Try again in a minute.');
+  return r.json();
+}
+function toRecipe(d) {
+  const c = d.recipe || {};
+  return {id: d.id, name: dec(c.name), url: d.link, img: c.image_url, serv: c.servings, time: c.total_time,
+    ing: (c.ingredients_flat || []).filter(i => i.type === 'ingredient' && i.name).map(i => Object.assign({t: i.id, n: dec(i.name), a: dec(i.amount), u: dec(i.unit)}, /optional/i.test(dec(i.notes) + ' ' + dec(i.name)) ? {o: 1} : {})),
+    course: d.wprm_course || [], cuisine: d.wprm_cuisine || [], kw: d.wprm_keyword || []};
+}
+async function addMore() {
+  const btn = $('#more'), say = t => { $('#more-st').textContent = t; };
+  btn.disabled = true;
+  try {
+    const W = r => r.rating === 'love' ? 3 : r.rating === 'fine' ? 1 : r.rating === 'nope' ? -2 : (S.picks[r.id] ? .5 : 0);
+    const liked = all().filter(r => W(r) > 0);
+    if (!liked.some(r => r.rating === 'love' || r.rating === 'fine')) throw new Error('Tap ♥ on a few recipes you’d make again first, so I know what you like.');
+    say('Looking at what you love…');
+    const tw = {}, cw = {}, uw = {}; let tot = 0;
+    for (const r of all()) {
+      const w = W(r); if (!w) continue; if (w > 0) tot += w;
+      for (const t of new Set(r.ing.map(i => i.t).filter(Boolean))) tw[t] = (tw[t] || 0) + w;
+      for (const c of r.course || []) cw[c] = (cw[c] || 0) + w;
+      for (const c of r.cuisine || []) uw[c] = (uw[c] || 0) + w;
+    }
+    const pos = Object.keys(tw).filter(t => tw[t] > 0).sort((a, b) => tw[b] - tw[a]).slice(0, 100);
+    const [terms, courses] = await Promise.all([
+      j(API + 'wprm_ingredient?per_page=100&include=' + pos.join(',') + '&_fields=id,name,count'),
+      j(API + 'wprm_course?per_page=100&_fields=id,name')]);
+    const idf = {}, tname = {};
+    for (const t of terms) { idf[t.id] = Math.log(1430 / (1 + t.count)); tname[t.id] = dec(t.name); }
+    const bad = new Set(courses.filter(c => SKIP_COURSE.test(dec(c.name))).map(c => c.id));
+    const q = pos.filter(t => idf[t] != null).sort((a, b) => tw[b] * idf[b] - tw[a] * idf[a]).slice(0, 8);
+    say('Searching Woks of Life for recipes with ' + q.slice(0, 3).map(t => tname[t]).join(', ') + '…');
+    const F = 'id,link,title,wprm_course,wprm_cuisine,wprm_ingredient,recipe.total_time';
+    const lists = await Promise.all(q.map(t => j(API + 'wprm_recipe?per_page=100&wprm_ingredient=' + t + '&_fields=' + F)));
+    const have = new Set([...Object.keys(S.recipes), ...S.seen].map(String)), cand = new Map();
+    for (const c of lists.flat()) if (!have.has(String(c.id))) cand.set(c.id, c);
+    const scored = [];
+    for (const c of cand.values()) {
+      const title = dec(c.title && c.title.rendered);
+      if ((c.wprm_course || []).some(x => bad.has(x)) || /fried rice/i.test(title)) continue;
+      const ing = c.wprm_ingredient || [];
+      let s = 0; for (const t of ing) if (tw[t]) s += tw[t] * (idf[t] ?? 1);
+      s /= Math.sqrt(Math.max(6, ing.length));
+      s += (c.wprm_course || []).reduce((a, x) => a + (cw[x] || 0), 0) / tot * 1.5;
+      s += (c.wprm_cuisine || []).reduce((a, x) => a + (uw[x] || 0), 0) / tot;
+      const tt = +((c.recipe || {}).total_time || 0);
+      if (tt > 90) continue;
+      if (tt && tt <= 20) s += 1; else if (tt && tt <= 35) s += .5; else if (tt > 60) s -= 3; else if (tt > 45) s -= 1;
+      let main = null, mv = 0; for (const t of ing) { const v = (tw[t] || 0) * (idf[t] || 0); if (v > mv) { mv = v; main = t; } }
+      scored.push({c, s, main});
+    }
+    scored.sort((a, b) => b.s - a.s);
+    const chosen = [], per = {};
+    for (const x of scored) { if (x.main && (per[x.main] || 0) >= 4) continue; per[x.main] = (per[x.main] || 0) + 1; chosen.push(x); if (chosen.length === 26) break; }
+    if (!chosen.length) throw new Error('No new recipes found this time. Try ♥ on a different kind of dish.');
+    say('Getting ingredients and servings for ' + Math.min(20, chosen.length) + ' recipes…');
+    const FF = 'id,link,wprm_course,wprm_cuisine,wprm_keyword,wprm_ingredient,recipe.name,recipe.image_url,recipe.servings,recipe.total_time,recipe.ingredients_flat';
+    const det = await j(API + 'wprm_recipe?per_page=30&include=' + chosen.map(x => x.c.id).join(',') + '&_fields=' + FF);
+    const by = new Map(det.map(d => [d.id, d])), now = Date.now(), loved = all().filter(r => r.rating === 'love' || r.rating === 'fine');
+    let n = 0;
+    chosen.forEach((x, i) => {
+      const d = by.get(x.c.id); if (!d || n >= 20) return;
+      const r = toRecipe(d); r.src = 'added'; r.added = now; r.rank = i;
+      const ids = new Set(d.wprm_ingredient || []);
+      let best = null, bv = 0;
+      for (const l of loved) { let v = 0; for (const t of new Set(l.ing.map(i => i.t))) if (ids.has(t)) v += (idf[t] || 0) * (l.rating === 'love' ? 2 : 1); if (v > bv) { bv = v; best = l; } }
+      if (best) r.why = 'Like ' + short(best.name);
+      S.recipes[r.id] = r; S.seen.push(r.id); n++;
+    });
+    save(); filter = 'new'; renderGrid(); renderBar();
+    say('Added ' + n + ' recipes. They’re under New. Tap ♥, OK or ✕ on them so the next 20 fit you better.');
+  } catch (e) {
+    say(e.message && !/Failed to fetch|NetworkError|Load failed/i.test(e.message) ? e.message : 'Couldn’t reach Woks of Life. Check your connection and try again.');
+  } finally { btn.disabled = false; }
+}
+
+// ---------- start ----------
+$('#tab-r').onclick = () => show('r');
+$('#tab-w').onclick = () => show('w');
+$('#buy').onclick = () => show('w');
+$('#more').onclick = addMore;
+$('#q').oninput = renderGrid;
+save(); renderGrid(); renderBar();
