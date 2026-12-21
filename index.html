@@ -19,7 +19,7 @@ section.prep ul{padding-left:20px;margin:6px 0}
 section.prep li{margin:3px 0}
 </style></head><body><main>
 <h1>Woks of Life recipes</h1>
-<p class="sub">Nine recipes you can make from your Nov 25 Weee order, starting with your two favourites. Tap ↗ to open a recipe.</p>
+<p class="sub">Nine recipes you can make from your Nov 25 Weee order, starting with your two favourites. Tap ↗ to open a recipe. Photos from The Woks of Life.</p>
 <h2 class="sr-only">Nine Woks of Life recipes, each linking to its page, connected to their ingredients, grouped by whether each ingredient is in the Nov 25 Weee order, in the pantry, or still to check at home. On narrow screens it shows as tappable lists instead of a line graph.</h2>
 <style>
 .lg{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 6px;font-size:13px;color:var(--text-secondary)}
@@ -36,6 +36,8 @@ svg.on .e.hit{opacity:1;stroke-width:1.75}
 .r.hit>rect:first-child,.r:focus-visible>rect:first-child{stroke:var(--text-primary);stroke-width:1}
 .mg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 16px}
 .mr{display:flex;align-items:stretch;border:.5px solid var(--border-strong);border-radius:var(--radius);background:var(--surface-1);min-height:52px;transition:opacity .12s}
+.mr{flex-wrap:wrap}
+.mr img{width:100%;height:96px;flex:none;object-fit:cover;border-radius:var(--radius) var(--radius) 0 0;background:var(--surface-0)}
 .mr button{all:unset;flex:1;min-width:0;padding:8px 10px;cursor:pointer}
 .mr b{display:block;font-size:14px;font-weight:500;color:var(--text-primary);line-height:1.3}
 .mr small{display:block;font-size:12px;color:var(--text-secondary)}
@@ -52,7 +54,8 @@ svg.on .e.hit{opacity:1;stroke-width:1.75}
 <div id="v"></div>
 <script>
 const G={cart:{n:'In your Nov 25 Weee order',c:'#378ADD'},home:{n:'In your pantry',c:'#1D9E75'},chk:{n:'Not in the order, check at home',c:'#D85A30'}};
-const B='https://thewoksoflife.com/';
+const B='https://thewoksoflife.com/',IB=B+'wp-content/uploads/';
+const IMG={'Shrimp and eggs':'2014/06/egg-shrimp-stir-fry-150x150.jpg','Three Cup Chicken':'2019/02/three-cup-chicken-8-150x150.jpg','Scallion ginger shrimp':'2014/06/chinese-scallion-ginger-shrimp-150x150.jpg','Sha cha chicken':'2018/08/sha-cha-chicken-3-150x150.jpg','Sha cha beef':'2018/04/sha-cha-beef-8-150x150.jpg','Hot pot sauce noodles':'2018/06/hot-pot-noodles-10-150x150.jpg','Spicy garlic enoki':'2022/05/spicy-enoki-mushrooms-7-500x500.jpg','Beef and eggs':'2025/01/beef-egg-stir-fry-14-500x500.jpg','Cabbage stir-fry':'2015/04/cabbage-stir-fry-7-500x500.jpg'};
 const R=[
 ['Shrimp and eggs','15 min','stir-fried-shrimp-eggs/',['Shrimp','Eggs','White pepper','Sesame oil','Green onion','Jasmine rice']],
 ['Three Cup Chicken','45 min','three-cup-chicken-san-bei-ji/',['Chicken thighs','Ginger','Garlic','Sesame oil','Shaoxing wine','Dark soy sauce','Light soy sauce','Green onion','Jasmine rice'],'Uses thighs instead of wings, and scallions instead of Thai basil.'],
@@ -77,7 +80,7 @@ function clear(){clr();readout()}
 function tap(t,k){if(pin&&pin[0]===t&&pin[1]===k){pin=null;clear()}else{pin=[t,k];show(t,k)}}
 const go=u=>{location.href=u};
 function mobile(){v.innerHTML='';const grid=document.createElement('div');grid.className='mg';const nodes={};
-R.forEach(r=>{const d=document.createElement('div');d.className='mr';const b=document.createElement('button');b.innerHTML=`<b></b><small>${r[1]}, ${r[3].length} items</small>`;b.querySelector('b').textContent=r[0];b.onclick=()=>tap('r',r[0]);const a=document.createElement('a');a.href=url[r[0]];a.textContent='↗';a.setAttribute('aria-label','Open '+r[0]+' recipe');a.onclick=e=>{e.preventDefault();go(url[r[0]])};d.append(b,a);grid.appendChild(d);nodes['r:'+r[0]]=d});
+R.forEach(r=>{const d=document.createElement('div');d.className='mr';const b=document.createElement('button');b.innerHTML=`<b></b><small>${r[1]}, ${r[3].length} items</small>`;b.querySelector('b').textContent=r[0];b.onclick=()=>tap('r',r[0]);const im=document.createElement('img');im.src=IB+IMG[r[0]];im.alt='';im.loading='lazy';const a=document.createElement('a');a.href=url[r[0]];a.textContent='↗';a.setAttribute('aria-label','Open '+r[0]+' recipe');a.onclick=e=>{e.preventDefault();go(url[r[0]])};d.append(im,b,a);grid.appendChild(d);nodes['r:'+r[0]]=d});
 v.appendChild(grid);
 groups.forEach(([k,list])=>{const h=document.createElement('div');h.className='mh';h.textContent=G[k].n;v.appendChild(h);list.forEach(x=>{const b=document.createElement('button');b.className='mi';b.innerHTML=`<i class="dot" style="background:${G[k].c}"></i><span></span><span class="c">${cnt[x]} recipe${cnt[x]>1?'s':''}</span>`;b.children[1].textContent=x;b.onclick=()=>tap('i',x);v.appendChild(b);nodes['i:'+x]=b})});
 hl=(t,k)=>{v.classList.add('on');Object.values(nodes).forEach(n=>n.classList.remove('hit'));nodes[t+':'+k].classList.add('hit');uses(t,k).forEach(o=>nodes[(t==='r'?'i:':'r:')+o].classList.add('hit'))};
@@ -87,10 +90,10 @@ const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.set
 const txt=(p,x,y,t,o={})=>{const e=el('text',{x,y,'dominant-baseline':'central','text-anchor':o.a||'start',style:`font-size:${o.s||12}px;font-weight:${o.w||400};fill:var(${o.c||'--text-primary'})`},p);e.textContent=t};
 const pos={},rows=[];let y=6;const H=19;groups.forEach(([k,list])=>{y+=12;rows.push({h:G[k].n,y});y+=H;list.forEach(x=>{pos[x]=y;rows.push({x,y,k});y+=H})});
 const W=y+6;s.setAttribute('viewBox','0 0 680 '+W);const rh=(W-20)/R.length,edges=[],nodes={};
-R.forEach((r,i)=>{const ry=10+rh*i+rh/2;r[3].forEach(x=>edges.push({p:el('path',{class:'e',d:`M178 ${ry}C300 ${ry} 310 ${pos[x]} 432 ${pos[x]}`},s),r:r[0],x}))});
+R.forEach((r,i)=>{const ry=10+rh*i+rh/2;r[3].forEach(x=>edges.push({p:el('path',{class:'e',d:`M220 ${ry}C320 ${ry} 330 ${pos[x]} 432 ${pos[x]}`},s),r:r[0],x}))});
 const bind=(g,t,k)=>{g.addEventListener('mouseenter',()=>{if(!pin)show(t,k)});g.addEventListener('mouseleave',()=>{if(pin)show(pin[0],pin[1]);else clear()});g.addEventListener('focus',()=>{if(!pin)show(t,k)});g.addEventListener('blur',()=>{if(!pin)clear()});g.addEventListener('click',()=>tap(t,k))};
-R.forEach((r,i)=>{const ry=10+rh*i+rh/2,g=el('g',{class:'r',tabindex:0,role:'button','aria-label':r[0]+', '+r[3].join(', ')},s);el('rect',{x:0,y:ry-24,width:178,height:48,rx:8},g);txt(g,12,ry-9,r[0],{s:14,w:500});txt(g,12,ry+10,r[1]+', '+r[3].length+' items',{c:'--text-secondary'});
-const l=el('g',{class:'l',tabindex:0,role:'link','aria-label':'Open '+r[0]+' recipe'},g);el('rect',{x:150,y:ry+1,width:24,height:20,rx:4,fill:'transparent'},l);txt(l,162,ry+11,'↗',{s:14,a:'middle',c:'--text-accent'});
+R.forEach((r,i)=>{const ry=10+rh*i+rh/2,g=el('g',{class:'r',tabindex:0,role:'button','aria-label':r[0]+', '+r[3].join(', ')},s);el('rect',{x:0,y:ry-24,width:220,height:48,rx:8},g);const cp=el('clipPath',{id:'c'+i},s);el('rect',{x:4,y:ry-20,width:44,height:40,rx:5},cp);el('image',{href:IB+IMG[r[0]],x:4,y:ry-20,width:44,height:40,preserveAspectRatio:'xMidYMid slice','clip-path':'url(#c'+i+')'},g);txt(g,56,ry-9,r[0],{s:14,w:500});txt(g,56,ry+10,r[1]+', '+r[3].length+' items',{c:'--text-secondary'});
+const l=el('g',{class:'l',tabindex:0,role:'link','aria-label':'Open '+r[0]+' recipe'},g);el('rect',{x:192,y:ry+1,width:24,height:20,rx:4,fill:'transparent'},l);txt(l,204,ry+11,'↗',{s:14,a:'middle',c:'--text-accent'});
 l.addEventListener('click',e=>{e.stopPropagation();go(url[r[0]])});l.addEventListener('keydown',e=>{if(e.key==='Enter'){e.stopPropagation();go(url[r[0]])}});nodes['r:'+r[0]]=g;bind(g,'r',r[0])});
 rows.forEach(w=>{if(w.h){txt(s,438,w.y,w.h,{w:500,c:'--text-secondary'});return}const g=el('g',{class:'i',tabindex:0,role:'button','aria-label':w.x+', used in '+cnt[w.x]+' recipes'},s);el('rect',{x:428,y:w.y-9,width:252,height:18,fill:'transparent'},g);el('circle',{cx:438,cy:w.y,r:4.5,fill:G[w.k].c},g);txt(g,450,w.y,w.x);txt(g,676,w.y,cnt[w.x]+(cnt[w.x]>1?' recipes':' recipe'),{a:'end',c:'--text-secondary'});nodes['i:'+w.x]=g;bind(g,'i',w.x)});
 hl=(t,k)=>{s.classList.add('on');Object.values(nodes).forEach(n=>n.classList.remove('hit'));nodes[t+':'+k].classList.add('hit');edges.forEach(e=>{const h=t==='r'?e.r===k:e.x===k;e.p.classList.toggle('hit',h);e.p.style.stroke=h?G[st(e.x)].c:'';if(h)nodes[t==='r'?'i:'+e.x:'r:'+e.r].classList.add('hit')})};
