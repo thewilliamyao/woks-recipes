@@ -347,10 +347,12 @@ async function addMore() {
     scored.sort((a, b) => b.s - a.s);
     const chosen = [], per = {};
     for (const x of scored) { if (x.main && (per[x.main] || 0) >= 4) continue; per[x.main] = (per[x.main] || 0) + 1; chosen.push(x); if (chosen.length === 26) break; }
+    for (const x of scored) { if (chosen.length >= 26) break; if (!chosen.includes(x)) chosen.push(x); }
     if (!chosen.length) throw new Error('No new recipes found this time. Try ♥ on a different kind of dish.');
     say('Getting ingredients and servings for ' + Math.min(20, chosen.length) + ' recipes…');
     const FF = 'id,link,wprm_course,wprm_cuisine,wprm_keyword,wprm_ingredient,recipe.name,recipe.image_url,recipe.servings,recipe.total_time,recipe.ingredients_flat';
     const det = await j(API + 'wprm_recipe?per_page=30&include=' + chosen.map(x => x.c.id).join(',') + '&_fields=' + FF);
+    window.__addDebug = {candidates: cand.size, scored: scored.length, chosen: chosen.length, details: det.length};
     const by = new Map(det.map(d => [d.id, d])), now = Date.now(), loved = all().filter(r => r.rating === 'love' || r.rating === 'fine');
     let n = 0;
     chosen.forEach((x, i) => {
