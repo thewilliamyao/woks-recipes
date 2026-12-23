@@ -93,11 +93,42 @@ details.had summary{cursor:pointer;font-size:13px;color:var(--text-secondary);ma
 textarea.cp{width:100%;min-height:160px;margin-top:8px;font:12px/1.4 ui-monospace,Menlo,monospace;background:var(--surface-0);color:var(--text-primary);border:.5px solid var(--border-strong);border-radius:8px;padding:8px}
 footer{margin-top:28px}
 @media (max-width:520px){.tools .primary{flex:1 1 100%}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card .b{padding:7px 8px 9px}.acts{gap:4px}.big{font-size:19px}}
+
+.note.top{margin:0 0 12px;padding:8px 12px;border-radius:var(--radius);background:var(--surface-0);font-size:13px}
+.dev{margin-top:12px;padding:10px 12px;border:.5px solid var(--border-strong);border-radius:var(--radius);background:var(--surface-1);color:var(--text-primary)}
+.dev .st{margin:6px 0 0;color:var(--text-secondary)}
+.dev-url{display:block;width:100%;margin-top:6px;font:12px ui-monospace,Menlo,monospace;padding:6px;border:.5px solid var(--border-strong);border-radius:6px;background:var(--bg);color:var(--text-primary)}
+.m-lg{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 6px;font-size:13px;color:var(--text-secondary)}
+.m-lg span{display:inline-flex;align-items:center;gap:6px}
+.m-dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+#m-ro{font-size:13px;color:var(--text-secondary);min-height:22px;margin:0 0 10px;line-height:1.5}
+.m-e{fill:none;stroke:var(--border-strong);stroke-width:1;transition:opacity .12s}
+.m-r>rect:first-child{fill:var(--surface-1);stroke:var(--border-strong);stroke-width:.5}
+.m-r,.m-i2,.m-l{cursor:pointer;outline:none}
+.m-l:hover rect{fill:var(--surface-0)}
+.m-i2:focus-visible text{text-decoration:underline}
+svg.on .m-e,svg.on .m-r:not(.hit),svg.on .m-i2:not(.hit){opacity:.16}
+svg.on .m-e.hit{opacity:1;stroke-width:1.75}
+.m-r.hit>rect:first-child,.m-r:focus-visible>rect:first-child{stroke:var(--text-primary);stroke-width:1}
+.m-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 16px}
+.m-c{display:flex;flex-wrap:wrap;align-items:stretch;border:.5px solid var(--border-strong);border-radius:var(--radius);background:var(--surface-1);transition:opacity .12s;overflow:hidden}
+.m-c img{width:100%;height:96px;flex:none;object-fit:cover;background:var(--surface-0)}
+.m-c button{all:unset;flex:1;min-width:0;padding:8px 10px;cursor:pointer}
+.m-c b{display:block;font-size:14px;font-weight:500;line-height:1.3;color:var(--text-primary)}
+.m-c small{display:block;font-size:12px;color:var(--text-secondary)}
+.m-c a{display:flex;align-items:center;justify-content:center;width:40px;flex:none;text-decoration:none;font-size:16px;border-left:.5px solid var(--border)}
+.m-h{font-size:13px;font-weight:600;color:var(--text-secondary);margin:14px 0 4px}
+.m-i{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 4px;border-bottom:.5px solid var(--border);cursor:pointer;font-size:14px;transition:opacity .12s}
+.m-i span.c{margin-left:auto;font-size:12px;color:var(--text-secondary)}
+#m-v.on .m-c:not(.hit),#m-v.on .m-i:not(.hit){opacity:.3}
+.m-c.hit{border-color:var(--text-primary)}
+.m-i.hit{font-weight:600}
 </style></head><body>
 <main>
 <h1>Woks of Life picker</h1>
 <p class="sub">Pick what to cook this week, then tap Buy on Weee for one shopping list. Recipes and photos from <a href="https://thewoksoflife.com/">The Woks of Life</a>.</p>
-<nav class="tabs" role="tablist"><button role="tab" id="tab-r" aria-selected="true" aria-controls="v-r">Recipes</button><button role="tab" id="tab-w" aria-selected="false" aria-controls="v-w">This week <span id="wk-n"></span></button></nav>
+<nav class="tabs" role="tablist"><button role="tab" id="tab-r" aria-selected="true" aria-controls="v-r">Recipes</button><button role="tab" id="tab-w" aria-selected="false" aria-controls="v-w">This week <span id="wk-n"></span></button><button role="tab" id="tab-m" aria-selected="false" aria-controls="v-m">Map</button></nav>
+<p id="note" class="note top" role="status" hidden></p>
 <section id="v-r" role="tabpanel" aria-labelledby="tab-r">
 <div class="find"><label for="crave" class="lbl">Find more on Woks of Life</label>
 <div class="tools"><input id="crave" type="search" enterkeyhint="search" autocomplete="off" placeholder="What are you craving? e.g. spicy noodles" aria-describedby="crave-hint"><button id="more" class="primary">Add 20 like what I love</button></div>
@@ -109,10 +140,15 @@ footer{margin-top:28px}
 <div id="grid" class="grid"></div>
 </section>
 <section id="v-w" role="tabpanel" aria-labelledby="tab-w" hidden></section>
-<footer class="sub">♥ means you'd make it again, OK means it was fine, ✕ hides it. "Add 20" finds recipes on Woks of Life that share the most with your ♥ and OK recipes. Picks and ratings save on this device only. <a href="map.html">Nov 25 ingredient map</a></footer>
+<section id="v-m" role="tabpanel" aria-labelledby="tab-m" hidden>
+<div class="m-top"><p id="m-sum" class="sub"></p><div id="m-lg" class="m-lg"></div><p id="m-ro" aria-live="polite"></p></div>
+<div id="m-v"></div>
+</section>
+<footer class="sub">♥ means you'd make it again, OK means it was fine, ✕ hides it. "Add 20" finds recipes on Woks of Life that share the most with your ♥ and OK recipes.
+<div class="dev"><b>Your picks are saved in this browser.</b> To see them on your phone or computer too, tap <button id="send" class="ghost sm">Send to another device</button> here and open the link there. It carries this week's picks, your ratings and what you already have.<p id="dev-st" class="st" aria-live="polite"></p></div></footer>
 </main>
 <div id="bar" class="bar" hidden><div id="bar-t"></div><button id="buy" class="primary">Buy on Weee</button></div>
 <script src="seed.js?v=3"></script>
 <script src="weee.js?v=1"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body></html>
