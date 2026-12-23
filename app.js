@@ -624,6 +624,13 @@ async function unpackState(s) {
   return JSON.parse(new TextDecoder().decode(s[0] === 'z' ? await pipe(raw, new DecompressionStream('deflate-raw')) : raw));
 }
 function note(t) { const n = $('#note'); n.hidden = !t; n.textContent = t || ''; }
+// a question on the page itself (some browsers, like app panes, block confirm())
+function ask(text, yes, no) {
+  return new Promise(res => { const n = $('#note'); n.hidden = false;
+    const done = v => { n.replaceChildren(); n.hidden = true; res(v); };
+    n.replaceChildren(h('span', {text}), h('span', {class: 'btns'}, h('button', {class: 'primary sm', onclick: () => done(true)}, yes), h('button', {class: 'ghost sm', onclick: () => done(false)}, no)));
+    window.scrollTo(0, 0); });
+}
 async function sendLink() {
   const st = $('#dev-st'), url = location.href.split('#')[0] + '#from=' + await packState(), n = picked().length;
   const what = n + ' recipe' + (n === 1 ? '' : 's') + ' this week, your ratings and what you already have';
@@ -639,7 +646,11 @@ async function receive(code) {
   let d; try { d = await unpackState(code); } catch (e) { note('That link is broken or cut off. Send it again from your other device.'); history.replaceState(null, '', location.pathname + location.search); return; }
   const p = d.p || {}, n = Object.keys(p).length, mine = Object.keys(S.picks).length;
   const same = JSON.stringify(Object.entries(S.picks).sort()) === JSON.stringify(Object.entries(p).sort());
-  if (mine && !same && !confirm('Replace this browser’s week (' + mine + ' recipe' + (mine === 1 ? '' : 's') + ') with the week from your other device (' + n + ' recipe' + (n === 1 ? '' : 's') + ')?')) { history.replaceState(null, '', location.pathname + location.search); return; }
+  if (mine && !same) {
+    const list = x => x.slice(0, 4).join(', ') + (x.length > 4 ? ' and ' + (x.length - 4) + ' more' : '');
+    const ok = await ask('This link has the week from your other device (' + n + ' recipe' + (n === 1 ? '' : 's') + '). This browser has a different week: ' + list(picked().map(([r]) => short(r.name))) + '. Replace it? Ratings and added recipes are kept either way.', 'Replace with the link’s week', 'Keep this browser’s week');
+    if (!ok) { history.replaceState(null, '', location.pathname + location.search); note('Kept this browser’s week. Nothing changed.'); return; }
+  }
   const want = [...new Set([...Object.keys(p), ...Object.keys(d.r || {}), ...(d.a || [])].map(Number))].filter(id => id && !S.recipes[id]);
   if (want.length) {
     note('Loading ' + want.length + ' recipe' + (want.length === 1 ? '' : 's') + ' from your other device…');
