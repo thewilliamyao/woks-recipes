@@ -95,6 +95,7 @@ footer{margin-top:28px}
 @media (max-width:520px){.tools .primary{flex:1 1 100%}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card .b{padding:7px 8px 9px}.acts{gap:4px}.big{font-size:19px}}
 
 .note.top{margin:0 0 12px;padding:8px 12px;border-radius:var(--radius);background:var(--surface-0);font-size:13px}
+.note.top .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .dev{margin-top:12px;padding:10px 12px;border:.5px solid var(--border-strong);border-radius:var(--radius);background:var(--surface-1);color:var(--text-primary)}
 .dev .st{margin:6px 0 0;color:var(--text-secondary)}
 .dev-url{display:block;width:100%;margin-top:6px;font:12px ui-monospace,Menlo,monospace;padding:6px;border:.5px solid var(--border-strong);border-radius:6px;background:var(--bg);color:var(--text-primary)}
@@ -128,7 +129,7 @@ svg.on .m-e.hit{opacity:1;stroke-width:1.75}
 <h1>Woks of Life picker</h1>
 <p class="sub">Pick what to cook this week, then tap Buy on Weee for one shopping list. Recipes and photos from <a href="https://thewoksoflife.com/">The Woks of Life</a>.</p>
 <nav class="tabs" role="tablist"><button role="tab" id="tab-r" aria-selected="true" aria-controls="v-r">Recipes</button><button role="tab" id="tab-w" aria-selected="false" aria-controls="v-w">This week <span id="wk-n"></span></button><button role="tab" id="tab-m" aria-selected="false" aria-controls="v-m">Map</button></nav>
-<p id="note" class="note top" role="status" hidden></p>
+<div id="note" class="note top" role="status" hidden></div>
 <section id="v-r" role="tabpanel" aria-labelledby="tab-r">
 <div class="find"><label for="crave" class="lbl">Find more on Woks of Life</label>
 <div class="tools"><input id="crave" type="search" enterkeyhint="search" autocomplete="off" placeholder="What are you craving? e.g. spicy noodles" aria-describedby="crave-hint"><button id="more" class="primary">Add 20 like what I love</button></div>
@@ -150,5 +151,5 @@ svg.on .m-e.hit{opacity:1;stroke-width:1.75}
 <div id="bar" class="bar" hidden><div id="bar-t"></div><button id="buy" class="primary">Buy on Weee</button></div>
 <script src="seed.js?v=3"></script>
 <script src="weee.js?v=1"></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body></html>
