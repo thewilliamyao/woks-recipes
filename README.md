@@ -9,7 +9,7 @@ Live at https://thewilliamyao.github.io/woks-recipes/ (public repo thewilliamyao
 
 Add 20 asks Woks of Life's site from the browser when tapped (their recipe feed allows requests from the GitHub Pages address). Nothing is copied in bulk: Woks of Life's robots.txt opts out of Anthropic's crawlers and asks bots to stay off the feed, so don't scrape the whole site into the repo.
 
-Picks, ratings and added recipes are saved in the browser (localStorage `woks-picker-v1`), per device. Send to another device (bottom of the page) packs this week's picks, ratings, added recipe IDs, the pantry and the settings into a link after `#from=` (deflate + base64url, so it never reaches a server); opening it in another browser fetches any missing recipes from Woks of Life and loads the rest, replacing that browser's week after asking. No live sync: that would need a small server (a Cloudflare Worker was drafted Dec 23 but not deployed; an empty KV namespace `woks-sync` exists on the account).
+Picks, ratings and added recipes are saved in the browser (localStorage `woks-picker-v1`), per device. Send to another device (bottom of the page) packs this week's picks, ratings, added recipe IDs, the pantry and the settings into a link after `#from=` (deflate + base64url, so it never reaches a server); opening it in another browser fetches any missing recipes from Woks of Life and loads the rest, replacing that browser's week after asking. There's no live sync: that would need a small server, which isn't set up.
 
 Publishing: upload changed files with `gh api -X PUT repos/thewilliamyao/woks-recipes/contents/<file>` (see git history for the command), and bump the `?v=` on the script tags in `index.html` so phones don't keep the old `app.js` (Pages caches for 10 minutes).
 
