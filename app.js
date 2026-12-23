@@ -252,11 +252,11 @@ function shop() {
   for (const [r, b] of picked()) for (const i of r.ing) {
     const [it, sw] = wMatch(i.n, r.id), k = sw ? key(it.label) : key(i.n); if (!k) continue;
     let e = m.get(k);
-    if (!e) { e = {k, name: sw ? it.label : nice(k, i.n), cat: catOf(sw ? it.label : i.n), tot: {}, raw: [], some: false, rec: new Set(), opt: true}; m.set(k, e); }
+    if (!e) { e = {k, name: sw ? it.label : nice(k, i.n), cat: catOf(sw ? it.label : i.n), tot: {}, raw: [], some: false, rec: new Set(), rids: new Set(), opt: true}; m.set(k, e); }
     if (it && !e.pk && !i.o) { const w = W.items.get(it.k); if (w && w.it.p) e.pk = w; }
     if (sw) (e.swaps = e.swaps || new Set()).add(clean(i.n).replace(/ or .*$/, '') + ' in ' + short(r.name));
     if (!i.o) e.opt = false;
-    e.rec.add(short(r.name));
+    e.rec.add(short(r.name)); e.rids.add(r.id);
     const n = num(i.a);
     if (n != null) { const u = unitKey(i.u); e.tot[u] = (e.tot[u] || 0) + n * b; }
     else if (i.a) e.raw.push(dec(i.a + (i.u ? ' ' + i.u : '')));
@@ -292,7 +292,7 @@ function seg(label, k, opts) {
 }
 function renderWeek() {
   const v = $('#v-w'), P = picked();
-  if (!P.length) { v.replaceChildren(h('p', {class: 'empty', text: 'Nothing picked yet. Tap “+ This week” on the recipes you want to cook.'})); return; }
+  if (!P.length) { v.replaceChildren(h('p', {class: 'empty', text: 'Nothing picked yet. Tap “+ This week” on the recipes you want to cook. Picked on another device? On that device, tap “Send to another device” at the bottom of the page, then open the link here.'})); return; }
   const st = S.set, W = packs(), per = st.people * st.meals, target = st.weeks * 7;
   const m0 = meals(), m = Math.max(m0, W.packMeals), days0 = m0 / per, days = m / per, ratio = days / target, more = m > m0 * 1.1;
   const max = Math.max(target * 1.6, days * 1.05), col = ratio < .9 ? 'var(--warn)' : ratio > 1.25 ? 'var(--accent)' : 'var(--good)';
@@ -372,9 +372,9 @@ function renderBar() {
   if (n) { const st = S.set; $('#bar-t').textContent = n + ' recipe' + (n > 1 ? 's' : '') + ' · lasts ' + ppl(st.people) + ' ' + dur(Math.max(meals(), packs().packMeals) / (st.people * st.meals)); }
 }
 function show(v) {
-  view = v; $('#tab-r').setAttribute('aria-selected', String(v === 'r')); $('#tab-w').setAttribute('aria-selected', String(v === 'w'));
-  $('#v-r').hidden = v !== 'r'; $('#v-w').hidden = v !== 'w';
-  if (v === 'w') renderWeek(); else renderGrid();
+  view = v;
+  for (const t of ['r', 'w', 'm']) { $('#tab-' + t).setAttribute('aria-selected', String(v === t)); $('#v-' + t).hidden = v !== t; }
+  if (v === 'w') renderWeek(); else if (v === 'm') renderMap(); else renderGrid();
   renderBar(); window.scrollTo(0, 0);
 }
 
@@ -511,9 +511,161 @@ async function addMore() {
   } finally { btn.disabled = false; }
 }
 
+// ---------- map: this week's recipes and what they share ----------
+const MG = {buy: {n: 'To buy', c: '#378ADD'}, home: {n: 'Already have', c: '#1D9E75'}, opt: {n: 'Optional', c: '#9a988f'}};
+let mpin = null, mmode = null, mhl = () => {}, mclr = () => {}, mdata = null;
+const mst = e => e.have ? 'home' : e.opt ? 'opt' : 'buy';
+const cut = (t, n) => t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t;
+function mapData() {
+  const E = shop(), R = picked().map(([r, b]) => ({id: r.id, name: short(r.name), r, b, ing: E.filter(e => e.rids.has(r.id))}));
+  const groups = ['buy', 'home', 'opt'].map(k => [k, E.filter(e => mst(e) === k).sort((a, b) => b.rids.size - a.rids.size || a.name.localeCompare(b.name))]).filter(g => g[1].length);
+  return {R, E, groups};
+}
+const muses = (t, k) => t === 'r' ? mdata.R.find(x => x.id === k).ing.map(e => e.k) : mdata.R.filter(x => x.ing.some(e => e.k === k)).map(x => x.id);
+function mread(t, k) {
+  const ro = $('#m-ro'); ro.replaceChildren();
+  if (!t) { ro.textContent = mmode === 'm' ? 'Tap a recipe or an ingredient to see what connects to it.' : 'Hover or tap a recipe or an ingredient to see what connects to it. ↗ opens the recipe.'; return; }
+  if (t === 'r') {
+    const x = mdata.R.find(x => x.id === k);
+    ro.append(h('a', {href: x.r.url, target: '_blank', rel: 'noopener'}, 'Open ' + x.name + ' ↗'), (x.b > 1 ? ' (×' + x.b + ')' : '') + ': ' + x.ing.map(e => e.name).join(', ') + '.');
+  } else {
+    const e = mdata.E.find(e => e.k === k);
+    ro.append(e.name + (e.amt ? ' (' + e.amt + ' in all)' : '') + ', ' + MG[mst(e)].n.toLowerCase() + '. Used in ');
+    muses(t, k).forEach((id, i, a) => { const x = mdata.R.find(x => x.id === id); ro.append(h('a', {href: x.r.url, target: '_blank', rel: 'noopener'}, x.name), i < a.length - 1 ? ', ' : '.'); });
+  }
+}
+function mshow(t, k) { mhl(t, k); mread(t, k); }
+function mclear() { mclr(); mread(); }
+function mtap(t, k) { if (mpin && mpin[0] === t && mpin[1] === k) { mpin = null; mclear(); } else { mpin = [t, k]; mshow(t, k); } }
+function mapMobile(v) {
+  const nodes = {}, d = mdata;
+  const grid = h('div', {class: 'm-g'}, d.R.map(x => { const c = h('div', {class: 'm-c'}, img(x.r),
+    h('button', {onclick: () => mtap('r', x.id)}, h('b', {text: x.name}), h('small', {text: [x.r.time ? x.r.time + ' min' : '', x.ing.length + ' ingredients'].filter(Boolean).join(', ')})),
+    h('a', {href: x.r.url, target: '_blank', rel: 'noopener', 'aria-label': 'Open ' + x.name}, '↗')); nodes['r:' + x.id] = c; return c; }));
+  v.replaceChildren(grid, ...d.groups.flatMap(([k, list]) => [h('div', {class: 'm-h', text: MG[k].n}), ...list.map(e => {
+    const b = h('button', {class: 'm-i', onclick: () => mtap('i', e.k)}, h('i', {class: 'm-dot', style: 'background:' + MG[k].c}), h('span', {text: e.name}),
+      h('span', {class: 'c', text: e.rids.size + (e.rids.size === 1 ? ' recipe' : ' recipes')}));
+    nodes['i:' + e.k] = b; return b; })]));
+  mhl = (t, k) => { v.classList.add('on'); Object.values(nodes).forEach(n => n.classList.remove('hit')); nodes[t + ':' + k].classList.add('hit'); muses(t, k).forEach(o => nodes[(t === 'r' ? 'i:' : 'r:') + o].classList.add('hit')); };
+  mclr = () => { v.classList.remove('on'); Object.values(nodes).forEach(n => n.classList.remove('hit')); };
+}
+function mapDesktop(v) {
+  const NS = 'http://www.w3.org/2000/svg', d = mdata, s = document.createElementNS(NS, 'svg');
+  s.setAttribute('width', '100%'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', 'This week’s recipes on the left, joined to their ingredients on the right');
+  v.replaceChildren(s);
+  const el = (t, a, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+  const txt = (p, x, y, t, o = {}) => { const e = el('text', {x, y, 'dominant-baseline': 'central', 'text-anchor': o.a || 'start', style: 'font-size:' + (o.s || 12) + 'px;font-weight:' + (o.w || 400) + ';fill:var(' + (o.c || '--text-primary') + ')'}, p); e.textContent = t; return e; };
+  const pos = {}, rows = []; let y = 6; const H = 19;
+  d.groups.forEach(([k, list]) => { y += 12; rows.push({h: MG[k].n, y}); y += H; list.forEach(e => { pos[e.k] = y; rows.push({e, y, k}); y += H; }); });
+  const W = Math.max(y + 6, d.R.length * 58 + 20); s.setAttribute('viewBox', '0 0 680 ' + W);
+  const rh = (W - 20) / d.R.length, edges = [], nodes = {};
+  d.R.forEach((x, i) => { const ry = 10 + rh * i + rh / 2; x.ing.forEach(e => edges.push({p: el('path', {class: 'm-e', d: 'M220 ' + ry + 'C320 ' + ry + ' 330 ' + pos[e.k] + ' 432 ' + pos[e.k]}, s), r: x.id, k: e.k, e})); });
+  const bind = (g, t, k) => {
+    g.addEventListener('mouseenter', () => { if (!mpin) mshow(t, k); }); g.addEventListener('mouseleave', () => { if (mpin) mshow(mpin[0], mpin[1]); else mclear(); });
+    g.addEventListener('focus', () => { if (!mpin) mshow(t, k); }); g.addEventListener('blur', () => { if (!mpin) mclear(); });
+    g.addEventListener('click', () => mtap(t, k)); g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); mtap(t, k); } });
+  };
+  d.R.forEach((x, i) => {
+    const ry = 10 + rh * i + rh / 2, g = el('g', {class: 'm-r', tabindex: 0, role: 'button', 'aria-label': x.name + ': ' + x.ing.map(e => e.name).join(', ')}, s);
+    el('rect', {x: 0, y: ry - 24, width: 220, height: 48, rx: 8}, g);
+    const cp = el('clipPath', {id: 'mc' + i}, s); el('rect', {x: 4, y: ry - 20, width: 44, height: 40, rx: 5}, cp);
+    const im = el('image', {href: thumb(x.r.img), x: 4, y: ry - 20, width: 44, height: 40, preserveAspectRatio: 'xMidYMid slice', 'clip-path': 'url(#mc' + i + ')'}, g);
+    im.addEventListener('error', () => { if (im.getAttribute('href') !== x.r.img) im.setAttribute('href', x.r.img); }, {once: true});
+    const words = x.name.split(' '), lines = ['']; for (const w of words) { const L = lines[lines.length - 1]; if ((L + ' ' + w).trim().length > 21 && L && lines.length < 2) lines.push(w); else lines[lines.length - 1] = (L + ' ' + w).trim(); }
+    lines[1] = lines[1] ? cut(lines[1], 22) : lines[1]; lines[0] = cut(lines[0], 22);
+    const meta = [x.r.time ? x.r.time + ' min' : '', x.ing.length + ' ingredients', x.b > 1 ? '×' + x.b : ''].filter(Boolean).join(' · ');
+    if (lines.length > 1) { txt(g, 56, ry - 11, lines[0], {s: 13, w: 500}); txt(g, 56, ry + 3, lines[1], {s: 13, w: 500}); txt(g, 56, ry + 16, meta, {s: 11, c: '--text-secondary'}); }
+    else { txt(g, 56, ry - 6, lines[0], {s: 13, w: 500}); txt(g, 56, ry + 10, meta, {s: 11, c: '--text-secondary'}); }
+    const l = el('g', {class: 'm-l', tabindex: 0, role: 'link', 'aria-label': 'Open ' + x.name}, g);
+    el('rect', {x: 194, y: ry - 22, width: 24, height: 20, rx: 4, fill: 'transparent'}, l); txt(l, 206, ry - 12, '↗', {s: 14, a: 'middle', c: '--text-accent'});
+    const go = ev => { ev.stopPropagation(); window.open(x.r.url, '_blank', 'noopener'); };
+    l.addEventListener('click', go); l.addEventListener('keydown', ev => { if (ev.key === 'Enter') go(ev); });
+    nodes['r:' + x.id] = g; bind(g, 'r', x.id);
+  });
+  rows.forEach(w => {
+    if (w.h) { txt(s, 438, w.y, w.h, {w: 600, c: '--text-secondary'}); return; }
+    const g = el('g', {class: 'm-i2', tabindex: 0, role: 'button', 'aria-label': w.e.name + ', used in ' + w.e.rids.size + (w.e.rids.size === 1 ? ' recipe' : ' recipes')}, s);
+    el('rect', {x: 428, y: w.y - 9, width: 252, height: 18, fill: 'transparent'}, g); el('circle', {cx: 438, cy: w.y, r: 4.5, fill: MG[w.k].c}, g);
+    txt(g, 450, w.y, cut(w.e.name, 30)); txt(g, 678, w.y, String(w.e.rids.size), {a: 'end', c: '--text-secondary', s: 11});
+    nodes['i:' + w.e.k] = g; bind(g, 'i', w.e.k);
+  });
+  mhl = (t, k) => { s.classList.add('on'); Object.values(nodes).forEach(n => n.classList.remove('hit')); nodes[t + ':' + k].classList.add('hit');
+    edges.forEach(e => { const hit = t === 'r' ? e.r === k : e.k === k; e.p.classList.toggle('hit', hit); e.p.style.stroke = hit ? MG[mst(e.e)].c : ''; if (hit) nodes[t === 'r' ? 'i:' + e.k : 'r:' + e.r].classList.add('hit'); }); };
+  mclr = () => { s.classList.remove('on'); Object.values(nodes).forEach(n => n.classList.remove('hit')); edges.forEach(e => { e.p.classList.remove('hit'); e.p.style.stroke = ''; }); };
+}
+function renderMap(force = true) {
+  const v = $('#m-v'), sec = $('#v-m');
+  if (force) { mdata = mapData(); mmode = null; mpin = null; }
+  if (!mdata.R.length) { sec.querySelector('.m-top').hidden = true; v.replaceChildren(h('p', {class: 'empty', text: 'Pick recipes for this week to see which ingredients they share.'})); return; }
+  sec.querySelector('.m-top').hidden = false;
+  const n = mdata.E.filter(e => mst(e) === 'buy').length;
+  $('#m-sum').textContent = mdata.R.length + ' recipe' + (mdata.R.length > 1 ? 's' : '') + ' this week, ' + mdata.E.length + ' ingredients, ' + n + ' to buy.';
+  $('#m-lg').replaceChildren(...mdata.groups.map(([k, list]) => h('span', {}, h('i', {class: 'm-dot', style: 'background:' + MG[k].c}), MG[k].n + ' (' + list.length + ')')));
+  const m = v.clientWidth && v.clientWidth < 560 ? 'm' : 'd';
+  if (m === mmode) return; mmode = m; v.classList.remove('on'); (m === 'm' ? mapMobile : mapDesktop)(v);
+  if (mpin) mshow(mpin[0], mpin[1]); else mread();
+}
+new ResizeObserver(() => { if (view === 'm' && mdata) renderMap(false); }).observe(document.querySelector('#m-v') || document.body);
+
+// ---------- another device ----------
+// Picks and ratings live in this browser. “Send to another device” packs them into a link (after the #, so it
+// never reaches a server); opening the link in another browser loads them there.
+const b64u = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const pipe = async (u8, T) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(T)).arrayBuffer());
+async function packState() {
+  const r = {}; for (const x of all()) if (x.rating) r[x.id] = x.rating;
+  const d = {v: 1, p: S.picks, r, a: all().filter(x => x.src === 'added').map(x => x.id), pa: S.pantry, st: S.set, b: S.batches || 0};
+  const raw = new TextEncoder().encode(JSON.stringify(d));
+  return window.CompressionStream ? 'z' + b64u(await pipe(raw, new CompressionStream('deflate-raw'))) : 'j' + b64u(raw);
+}
+async function unpackState(s) {
+  const raw = unb64u(s.slice(1));
+  return JSON.parse(new TextDecoder().decode(s[0] === 'z' ? await pipe(raw, new DecompressionStream('deflate-raw')) : raw));
+}
+function note(t) { const n = $('#note'); n.hidden = !t; n.textContent = t || ''; }
+async function sendLink() {
+  const st = $('#dev-st'), url = location.href.split('#')[0] + '#from=' + await packState(), n = picked().length;
+  const what = n + ' recipe' + (n === 1 ? '' : 's') + ' this week, your ratings and what you already have';
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({title: 'Woks of Life picks', url}); st.textContent = 'Sent. Open the link on your other device to load ' + what + '.'; return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  let ok = false; try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {}
+  st.replaceChildren(ok ? 'Link copied. Open it on your other device (for example, paste it in a message to yourself) to load ' + what + '.' : 'Copy this link and open it on your other device to load ' + what + ':',
+    ok ? '' : h('input', {class: 'dev-url', readonly: true, value: url, 'aria-label': 'Link for your other device', onfocus: e => e.target.select()}));
+}
+async function receive(code) {
+  let d; try { d = await unpackState(code); } catch (e) { note('That link is broken or cut off. Send it again from your other device.'); history.replaceState(null, '', location.pathname + location.search); return; }
+  const p = d.p || {}, n = Object.keys(p).length, mine = Object.keys(S.picks).length;
+  const same = JSON.stringify(Object.entries(S.picks).sort()) === JSON.stringify(Object.entries(p).sort());
+  if (mine && !same && !confirm('Replace this browser’s week (' + mine + ' recipe' + (mine === 1 ? '' : 's') + ') with the week from your other device (' + n + ' recipe' + (n === 1 ? '' : 's') + ')?')) { history.replaceState(null, '', location.pathname + location.search); return; }
+  const want = [...new Set([...Object.keys(p), ...Object.keys(d.r || {}), ...(d.a || [])].map(Number))].filter(id => id && !S.recipes[id]);
+  if (want.length) {
+    note('Loading ' + want.length + ' recipe' + (want.length === 1 ? '' : 's') + ' from your other device…');
+    try {
+      const FF = 'id,link,wprm_course,wprm_cuisine,wprm_keyword,wprm_ingredient,recipe.name,recipe.image_url,recipe.servings,recipe.total_time,recipe.ingredients_flat';
+      for (let i = 0; i < want.length; i += 100) for (const x of await j(API + 'wprm_recipe?per_page=100&include=' + want.slice(i, i + 100).join(',') + '&_fields=' + FF)) {
+        const r = toRecipe(x); r.src = 'added'; r.added = Date.now(); S.recipes[r.id] = r;
+      }
+    } catch (e) { note('Couldn’t reach Woks of Life to load the recipes. Check your connection and open the link again.'); return; }
+  }
+  for (const [id, rt] of Object.entries(d.r || {})) if (S.recipes[id]) S.recipes[id].rating = rt;
+  S.picks = {}; for (const [id, b] of Object.entries(p)) if (S.recipes[id]) S.picks[id] = b;
+  if (Array.isArray(d.pa)) S.pantry = d.pa;
+  if (d.st) Object.assign(S.set, d.st);
+  S.seen = [...new Set([...S.seen, ...want])]; S.batches = Math.max(S.batches || 0, d.b || 0);
+  save(); history.replaceState(null, '', location.pathname + location.search);
+  const got = Object.keys(S.picks).length, miss = n - got;
+  show('w'); renderGrid();
+  note('Loaded from your other device: ' + got + ' recipe' + (got === 1 ? '' : 's') + ' this week' + (Object.keys(d.r || {}).length ? ', your ratings' : '') + (d.pa ? ' and what you already have' : '') + '.' + (miss > 0 ? ' ' + miss + ' couldn’t be found on Woks of Life.' : ''));
+}
+
 // ---------- start ----------
 $('#tab-r').onclick = () => show('r');
 $('#tab-w').onclick = () => show('w');
+$('#tab-m').onclick = () => show('m');
+$('#send').onclick = sendLink;
 $('#buy').onclick = () => show('w');
 $('#more').onclick = addMore;
 $('#crave').oninput = moreLabel;
@@ -521,3 +673,8 @@ $('#crave').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addM
 suggestions();
 $('#q').oninput = renderGrid;
 save(); renderGrid(); renderBar();
+function route() {
+  const m = location.hash.match(/^#from=([zj][A-Za-z0-9_-]+)/);
+  if (m) receive(m[1]); else if (location.hash === '#map') show('m'); else if (location.hash === '#week') show('w');
+}
+route(); window.addEventListener('hashchange', route);
