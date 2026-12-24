@@ -57,10 +57,10 @@ const nice = (k, n) => NICE[k] || cap(clean(n));
 
 // amounts
 const UF = {'½': .5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': .25, '¾': .75, '⅛': .125, '⅜': .375, '⅝': .625, '⅞': .875};
-function num(a) {
+function num(a, lo) {
   if (a == null || a === '') return null;
   a = String(a).replace(/[½⅓⅔¼¾⅛⅜⅝⅞]/g, m => ' ' + UF[m]).trim();
-  const parts = a.split(/\s*(?:-|–|to)\s*/); const p = parts[parts.length - 1];
+  const parts = a.split(/\s*(?:-|–|to)\s*/); const p = lo && parts.length > 1 ? parts[0] : parts[parts.length - 1];
   let t = 0, ok = false;
   for (const w of p.split(/\s+/)) {
     if (/^\d+\/\d+$/.test(w)) { const [x, y] = w.split('/'); t += x / y; ok = true; }
@@ -139,7 +139,7 @@ const GR = {lb: 453.6, oz: 28.35, g: 1, kg: 1000};
 const COUNT = /^(|large|medium|small|whole|pieces?|stalks?|heads?|count|bulbs?|knobs?|fillets?)$/;
 // how much of the pack one batch uses, in the pack's unit (grams, or eggs)
 function useOf(i, it) {
-  const a = num(i.a), u = unitKey(i.u), h = it.h, eg = h.base === 'ct';
+  const a = num(i.a, true), u = unitKey(i.u), h = it.h, eg = h.base === 'ct';
   if (a == null) return i.a ? null : h.garnish ? (eg ? 1 : h.garnish) : null;
   let g = GR[u] ? a * GR[u] : u === 'tbsp' ? h.tbsp && a * h.tbsp : u === 'tsp' ? h.tbsp && a * h.tbsp / 3 : u === 'cup' ? h.cup && a * h.cup
     : u === 'clove' ? h.clove && a * h.clove : u === 'slice' ? h.slice && a * h.slice : u === 'inch' ? h.inch && a * h.inch
@@ -252,23 +252,29 @@ function shop() {
   for (const [r, b] of picked()) for (const i of r.ing) {
     const [it, sw] = wMatch(i.n, r.id), k = sw ? key(it.label) : key(i.n); if (!k) continue;
     let e = m.get(k);
-    if (!e) { e = {k, name: sw ? it.label : nice(k, i.n), cat: catOf(sw ? it.label : i.n), tot: {}, raw: [], some: false, rec: new Set(), rids: new Set(), opt: true}; m.set(k, e); }
+    if (!e) { e = {k, name: sw ? it.label : nice(k, i.n), cat: catOf(sw ? it.label : i.n), tot: {}, lo: {}, raw: [], some: false, rec: new Set(), rids: new Set(), opt: true}; m.set(k, e); }
     if (it && !e.pk && !i.o) { const w = W.items.get(it.k); if (w && w.it.p) e.pk = w; }
     if (sw) (e.swaps = e.swaps || new Set()).add(clean(i.n).replace(/ or .*$/, '') + ' in ' + short(r.name));
     if (!i.o) e.opt = false;
     e.rec.add(short(r.name)); e.rids.add(r.id);
     const n = num(i.a);
-    if (n != null) { const u = unitKey(i.u); e.tot[u] = (e.tot[u] || 0) + n * b; }
+    if (n != null) { const u = unitKey(i.u); e.tot[u] = (e.tot[u] || 0) + n * b; e.lo[u] = (e.lo[u] || 0) + num(i.a, true) * b; }
     else if (i.a) e.raw.push(dec(i.a + (i.u ? ' ' + i.u : '')));
     else e.some = true;
   }
   for (const e of m.values()) {
-    e.amt = [amountText(e.tot), ...e.raw].filter(Boolean).join(' + ');
+    const hi = amountText(e.tot), lo = amountText(e.lo);
+    e.amt = [lo && lo !== hi ? rangeText(lo, hi) : hi, ...e.raw].filter(Boolean).join(' + ');
     e.have = S.pantry.includes(e.k);
   }
   return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
+function rangeText(lo, hi) {
+  const a = lo.match(/^([^ +]+)( [^+]+)?$/), b = hi.match(/^([^ +]+)( [^+]+)?$/);
+  return a && b && (a[2] || '') === (b[2] || '') ? a[1] + '–' + b[1] + (a[2] || '') : lo + ' to ' + hi;
+}
 const weee = n => 'https://www.weee.com/en/search?keyword=' + encodeURIComponent(n);
+const leftText = w => w.left > 0.1 * w.need && w.left >= (w.it.h.base === 'ct' ? 1 : 57) ? '\n  That leaves about ' + amtOf(w.left, w.it) + ' extra' : '';
 const packLine = w => w.n + ' × ' + w.it.p.name + ' (' + money(w.it.p.price) + (perUnit(w.it.p) ? ', ' + perUnit(w.it.p) : '') + ')';
 function toggleHave(k) { const i = S.pantry.indexOf(k); i >= 0 ? S.pantry.splice(i, 1) : S.pantry.push(k); save(); renderWeek(); }
 function claudeText(items) {
@@ -276,8 +282,12 @@ function claudeText(items) {
   return ['Fill my Weee cart for these Woks of Life recipes:',
     ...picked().map(([r, b]) => '- ' + short(r.name) + (b > 1 ? ' ×' + b : '') + ' (' + r.url + ')'), '', 'To buy:',
     ...items.filter(e => !e.have).map(e => '- ' + e.name + (e.amt ? ': ' + e.amt : '') + (e.opt ? ' (optional)' : '') + ' (' + [...e.rec].join(', ') + ')' +
-      (e.pk ? '\n  Buy ' + packLine(e.pk) + ', ' + e.pk.it.p.url : '')), '',
-    'For each item, buy the cheapest per pound on Weee. The packs above were the cheapest on ' + WEEE.checked + '; if one is gone or another is cheaper per pound now, take that.', '',
+      (e.pk ? '\n  Buy ' + packLine(e.pk) + ', ' + e.pk.it.p.url + leftText(e.pk) : '')), '',
+    'Rules:',
+    '- Buy the exact cut and item each recipe names. If it says "X or Y", buy X.',
+    '- Only within that, take the cheapest per pound. The packs above were the cheapest on ' + WEEE.checked + '.',
+    '- Buy the fewest packs or pieces that cover the amount. The low end of a range ("1½–1¾ lb") is enough.',
+    '- Before adding anything, list at the top every change from this list: a different cut or product, the second choice of an "or", more packs or pieces, a pack much bigger than needed, anything left out. Say how much will be left over, in pounds. Wait for my OK.', '',
     'Already have: ' + (items.filter(e => e.have).map(e => e.name.toLowerCase()).join(', ') || 'nothing listed'), '',
     'With those packs, this should last ' + ppl(st.people) + ', ' + st.meals + ' meal' + (st.meals > 1 ? 's' : '') + ' a day, ' + dur(days) + '.'].join('\n');
 }
@@ -360,7 +370,7 @@ function renderWeek() {
       had.length ? h('details', {class: 'had'}, h('summary', null, 'Already have (' + had.length + ')'), had.map(e => row(e, true))) : null,
       h('div', {class: 'btns'}, bCopy, h('a', {class: 'ghost', href: 'https://www.weee.com/en/cart', target: '_blank', rel: 'noopener', style: 'text-decoration:none;align-self:center'}, 'Open Weee cart'),
         h('button', {class: 'ghost', onclick: () => { if (confirmClear()) { S.picks = {}; save(); renderWeek(); renderBar(); renderGrid(); } }}, 'Clear this week'))),
-    h('p', {class: 'meta', text: 'Copy list for Claude, then paste it to Claude, and Claude fills your Weee cart with the cheapest good match for each item.'}));
+    h('p', {class: 'meta', text: 'Copy list for Claude, then paste it to Claude. Claude buys the item each recipe names, cheapest per pound, and asks before any change (another cut, more packs, leftovers).'}));
 }
 let clearArm = 0;
 function confirmClear() { const now = Date.now(); if (now - clearArm < 3000) return true; clearArm = now; const b = [...document.querySelectorAll('#v-w .ghost')].pop(); if (b) { b.textContent = 'Tap again to clear'; setTimeout(() => { b.textContent = 'Clear this week'; }, 3000); } return false; }
