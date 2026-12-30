@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Woks of Life picker</title>
+<title>Grubi</title>
+<meta name="apple-mobile-web-app-title" content="Grubi"><meta name="application-name" content="Grubi">
 <style>
 :root{--text-primary:#1f1e1c;--text-secondary:#6b6a66;--text-accent:#1f6fbf;--surface-0:#f3f2ee;--surface-1:#ffffff;--border:#e3e1dc;--border-strong:#c9c6bf;--radius:10px;--bg:#faf9f6;--accent:#1f6fbf;--on-accent:#fff;--good:#18895f;--love:#c93f6b;--warn:#c4542b;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--text-primary:#ecebe8;--text-secondary:#a19f9a;--text-accent:#79b4f0;--surface-0:#2a2a28;--surface-1:#242422;--border:#3a3936;--border-strong:#55534e;--bg:#1a1a19;--accent:#79b4f0;--on-accent:#0f1a26;--good:#3fbf8a;--love:#ec7fa0;--warn:#ef8a5f;color-scheme:dark}}
@@ -126,7 +127,7 @@ svg.on .m-e.hit{opacity:1;stroke-width:1.75}
 .m-i.hit{font-weight:600}
 </style></head><body>
 <main>
-<h1>Woks of Life picker</h1>
+<h1>Grubi</h1>
 <p class="sub">Pick what to cook this week, then tap Buy on Weee for one shopping list. Recipes and photos from <a href="https://thewoksoflife.com/">The Woks of Life</a>.</p>
 <nav class="tabs" role="tablist"><button role="tab" id="tab-r" aria-selected="true" aria-controls="v-r">Recipes</button><button role="tab" id="tab-w" aria-selected="false" aria-controls="v-w">This week <span id="wk-n"></span></button><button role="tab" id="tab-m" aria-selected="false" aria-controls="v-m">Map</button></nav>
 <div id="note" class="note top" role="status" hidden></div>
@@ -151,5 +152,5 @@ svg.on .m-e.hit{opacity:1;stroke-width:1.75}
 <div id="bar" class="bar" hidden><div id="bar-t"></div><button id="buy" class="primary">Buy on Weee</button></div>
 <script src="seed.js?v=3"></script>
 <script src="weee.js?v=1"></script>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body></html>
