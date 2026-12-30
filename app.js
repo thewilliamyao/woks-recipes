@@ -1,9 +1,9 @@
 'use strict';
-// Woks of Life picker: pick recipes, rate them, add 20 similar ones, and build one Weee shopping list.
+// Grubi: pick Woks of Life recipes, rate them, add 20 similar ones, and build one Weee shopping list.
 // Recipe data comes from Woks of Life's own recipe cards. "Add 20" asks their site from this browser,
 // only when tapped; nothing is copied in bulk.
 const API = 'https://thewoksoflife.com/wp-json/wp/v2/';
-const KEY = 'woks-picker-v1';
+const KEY = 'woks-picker-v1';   // from before the app was called Grubi; changing it would lose everyone's saved picks
 const PANTRY_DEFAULT = ['water', 'salt', 'sugar', 'oil', 'light soy sauce', 'soy sauce', 'dark soy sauce', 'oyster sauce',
   'sesame oil', 'chili oil', 'rice vinegar', 'shaoxing wine', 'white pepper', 'cornstarch', 'baking soda', 'chicken stock',
   'sha cha sauce', 'chinese black vinegar', 'sesame paste', 'salt and pepper', 'jasmine rice'];
@@ -645,7 +645,7 @@ async function sendLink() {
   const st = $('#dev-st'), url = location.href.split('#')[0] + '#from=' + await packState(), n = picked().length;
   const what = n + ' recipe' + (n === 1 ? '' : 's') + ' this week, your ratings and what you already have';
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try { await navigator.share({title: 'Woks of Life picks', url}); st.textContent = 'Sent. Open the link on your other device to load ' + what + '.'; return; }
+    try { await navigator.share({title: 'Grubi: this week’s recipes', url}); st.textContent = 'Sent. Open the link on your other device to load ' + what + '.'; return; }
     catch (e) { if (e.name === 'AbortError') return; }
   }
   let ok = false; try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {}
