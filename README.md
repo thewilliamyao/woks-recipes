@@ -1,4 +1,6 @@
-# Woks of Life picker
+# Grubi
+
+Picks the week's Woks of Life recipes and turns them into one Weee shopping list. Named Grubi on Dec 30 2026; before that it was "Woks of Life picker", and the address and the saved-data key still use the old name.
 
 Live at https://thewilliamyao.github.io/woks-recipes/ (public repo thewilliamyao/woks-recipes, GitHub Pages from `main`).
 
