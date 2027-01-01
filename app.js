@@ -219,11 +219,12 @@ const verdict = (L, brief) => h('p', {class: 'verdict ' + L.state}, icon(VERDICT
 function meter(L) {
   const st = S.set, max = Math.max(L.target * 1.3, L.days * 1.03), at = d => 'left:' + (d / max * 100).toFixed(1) + '%', wide = d => 'width:' + Math.max(1.5, d / max * 100).toFixed(1) + '%';
   const pick = (k, opts) => h('select', {'data-f': 'set-' + k, onchange: e => change(() => { const v = e.target.value; S.set[k] = isNaN(v) ? v : +v; })}, opts.map(([v, t]) => h('option', {value: v, selected: S.set[k] === v}, t)));
-  // the pack that leaves the most food over
-  let big = null, bv = 0;
-  for (const [r, b] of todo()) { const s = L.W.stretch[r.id], v = mealsOf(r, s.times - b); if (s.by && v > bv) { bv = v; big = s.by; } }
+  // what the packs leave over, the ones that make the most extra meals first
+  const over = new Map();
+  for (const [r, b] of todo()) { const s = L.W.stretch[r.id]; if (s.by && hasLeft(s.by)) over.set(s.by, (over.get(s.by) || 0) + mealsOf(r, s.times - b)); }
+  const left = [...over].sort((a, b) => b[1] - a[1]).map(([w]) => amtOf(w.left, w.it) + (w.it.h.base === 'ct' ? '' : ' of ' + proper(w.it.label.toLowerCase())));
   const what = L.state === 'low' ? 'About ' + many(L.short, 'meal') + ' short. Add a recipe, or make one twice.'
-    : L.state === 'high' ? 'About ' + many(L.extra, 'extra meal') + (L.more && big ? ', mostly from the ' + big.it.label.toLowerCase() + ' (about ' + amtOf(big.left, big.it) + ' left over)' : '') + '. Freeze the extra, or drop a recipe.' : 'Nothing to change.';
+    : L.state === 'high' ? 'About ' + many(L.extra, 'extra meal') + '.' + (L.more && left.length ? ' The packs leave about ' + listOf(left.length > 4 ? [...left.slice(0, 4), 'more'] : left) + '.' : '') + ' Freeze what you can, or drop a recipe.' : 'Nothing to change.';
   return h('section', {class: 'card last'}, h('h3', {text: 'Will it last?'}),
     h('p', {class: 'big'}, h('small', {text: (L.more ? 'What you buy lasts ' : 'These recipes last ') + ppl(st.people)}), cap(dur(L.days))),
     verdict(L), h('p', {class: 'meta', text: what}),
@@ -279,6 +280,7 @@ function item(e) {
       e.since.length > 0 && h('span', {class: 'flag'}, icon('up'), 'You got this earlier. Now ' + listOf(e.since) + (e.since.length > 1 ? ' need' : ' needs') + ' it too.'),
       e.swaps && h('span', {class: 'flag'}, icon('swap'), 'Instead of ' + listOf([...e.swaps])),
       !e.got && e.pk && h('span', {class: 'pack'}, packText(e.pk)),
+      !e.got && e.pk && shortBy(e.pk) && h('span', {class: 'flag'}, icon('low'), shortBy(e.pk)),
       !e.got && h('span', {class: 'for', text: 'For ' + (who.length > 2 ? who.slice(0, 2).join(', ') + ' and ' + (who.length - 2) + ' more' : listOf(who))})),
     h('a', {class: 'weee', href: weeeUrl(e), target: '_blank', rel: 'noopener', 'aria-label': (e.pk ? 'Open ' + e.name + ' on Weee' : 'Search Weee for ' + e.name)}, 'Weee', icon('out')),
     on && h('div', {class: 'more-in'}, h('ul', {class: 'dots'}, e.uses.map(([n, a]) => h('li', {text: n + (a ? ': ' + a : '')}))),
@@ -294,7 +296,7 @@ function renderShop() {
   paint(box, h('header', {class: 'head'}, h('h2', {text: 'Shopping list'}), h('p', {class: 'meta', role: 'status', text: (buy ? buy + ' to buy' : 'All done') + (got ? ', ' + got + ' ticked off' : '')})),
     h('div', {class: 'two shop'},
       h('div', {class: 'card do'},
-        priced.length > 0 && h('p', {class: 'meta'}, h('b', {class: 'sumup', text: 'About $' + Math.round(cost)}), 'for the ' + (priced.length === 1 ? 'fresh pack' : priced.length + ' fresh packs') + ' below (Weee, ' + day + '). The rest isn’t priced.'),
+        priced.length > 0 && h('p', {class: 'meta'}, h('b', {class: 'sumup', text: 'About $' + Math.round(cost)}), 'for ' + priced.length + ' of these (Weee prices from ' + day + ').' + (buy > priced.length ? ' The rest isn’t priced.' : '')),
         h('div', {class: 'acts tight'}, h('button', {class: 'btn main', 'data-f': 'copy', onclick: () => copyList(items)}, icon('copy'), 'Copy for Claude'), ext('https://www.weee.com/en/cart', 'Weee cart', 'btn')),
         h('p', {class: 'meta', text: 'Paste it to Claude to fill your cart. It asks you before changing a cut or a pack.'})),
       home.length > 0 && h('div', {class: 'card kitchen'}, fold('home', 'At home: ' + many(home.length, 'thing') + '. Run out of any?',

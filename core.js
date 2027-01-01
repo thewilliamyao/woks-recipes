@@ -198,6 +198,7 @@ function packs(P = todo()) {
       if (q == null) { e.unknown = true; continue; }
       e.need += q * b; uses[r.id].push({k: it.k, q});
       if (it.h.base !== 'ct' && !GR[unitKey(i.u)]) e.guess = true;   // "3 peppers": the weight is our estimate
+      e.count = it.h.each && COUNT.test(unitKey(i.u)) ? (e.count === undefined ? 0 : e.count) + num(i.a, true) * b : NaN;   // how many, when every recipe counts them
     }
   }
   for (const e of items.values()) {
@@ -232,6 +233,13 @@ const amtOf = (q, it) => it.h.base === 'ct' ? many(Math.round(q), 'egg') : lbs(q
 const perUnit = p => p.unit === 'ct' ? '$' + (p.price / p.size).toFixed(2) + ' an egg' : p.est ? '' : '$' + (p.price / p.size * 453.6).toFixed(2) + '/lb';
 const money = x => '$' + x.toFixed(2);
 const packLine = w => w.n + ' × ' + w.it.p.name + ' (' + money(w.it.p.price) + (perUnit(w.it.p) ? ', ' + perUnit(w.it.p) : '') + ')';
+// a pack that doesn't quite cover the recipes: say so, never decide it quietly
+function shortBy(w) {
+  if (!(w.need > 0) || w.bought >= w.need * .97) return '';
+  const what = /bunch/i.test(w.it.p.name) ? many(w.n, 'bunch', 'bunches') : many(w.n, 'pack'), hold = w.bought / w.it.h.each, lo = Math.floor(hold);
+  if (w.count > 0) return 'You need ' + fmt(w.count) + ', and ' + what + (w.n > 1 ? ' hold' : ' holds') + ' about ' + lo + ' or ' + (lo + 1) + '. Might be a little short.';
+  return w.guess ? cap(what) + ' might be a little short.' : 'About ' + lbs(w.need - w.bought) + ' short of what you need.';
+}
 const hasLeft = w => w.need > 0 && w.left > 0.1 * w.need && w.left >= (w.it.h.base === 'ct' ? 1 : 57);
 
 // ---------- how long it lasts ----------
@@ -286,7 +294,7 @@ function claudeText(items) {
   return ['Fill my Weee cart for these Woks of Life recipes:',
     ...todo().map(([r, b]) => '- ' + short(r.name) + (b > 1 ? ' ×' + b : '') + ' (' + r.url + ')'), '', 'To buy:',
     ...buy.map(e => '- ' + e.name + (e.amt ? ': ' + e.amt : '') + (e.opt ? ' (optional)' : '') + ' (' + recipesOf(e).join(', ') + ')' +
-      (e.pk ? '\n  Buy ' + packLine(e.pk) + ', ' + e.pk.it.p.url + (hasLeft(e.pk) ? '\n  That leaves about ' + amtOf(e.pk.left, e.pk.it) + ' extra' : '') : '')),
+      (e.pk ? '\n  Buy ' + packLine(e.pk) + ', ' + e.pk.it.p.url + (hasLeft(e.pk) ? '\n  That leaves about ' + amtOf(e.pk.left, e.pk.it) + ' extra' : shortBy(e.pk) ? '\n  ' + shortBy(e.pk) + ' Ask me before buying more.' : '') : '')),
     ...ex.map(x => '- ' + x.n + ' (my own item)'), '',
     'Rules:',
     '- Buy the exact cut and item named above. If a recipe says "X or Y", X is the one on this list.',

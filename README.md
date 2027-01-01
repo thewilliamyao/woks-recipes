@@ -4,7 +4,7 @@ Picks the week's Woks of Life recipes, turns them into one shopping list with th
 
 Live at https://thewilliamyao.github.io/woks-recipes/ (public repo thewilliamyao/woks-recipes, GitHub Pages from `main`). Plain HTML, CSS and JS, no build step.
 
-## The screens (redesigned Jan 1 2027, `?v=15`)
+## The screens (redesigned Jan 1 2027)
 
 Four tabs, the same on phone (bottom bar) and computer (top bar). A recipe, its cooking view and "Other device" open in a sheet on top. Each has its own address (`#week`, `#r-26344`, `#cook-26344`, `#device`), so Back works.
 
