@@ -436,6 +436,11 @@ function qrCode(url) {
   svg('path', {fill: '#000', d: m.map((row, y) => row.map((v, x) => v ? 'M' + x + ' ' + y + 'h1v1h-1z' : '').join('')).join('')}, s);
   return h('div', {class: 'qr'}, s);
 }
+// opens the sync sheet where you are. The mark in the history survives a reload, and tells it apart from an icon opening the same address.
+function openSync() {
+  if (location.hash !== deviceHash() || !history.state) history.replaceState({in: !!(history.state && history.state.in), sync: true}, '', deviceHash());
+  seenHash = location.hash; showOver({t: 'device'});
+}
 const title = text => h('h2', {tabindex: -1, autofocus: true, text});
 function syncOff() {
   return [title('Sync your phone and computer'),
@@ -494,7 +499,7 @@ function syncUI() {
 async function startSyncing(ev) {
   const b = ev.currentTarget; b.disabled = true; b.classList.add('busy');
   try { await turnOn(); } catch (e) { b.disabled = false; b.classList.remove('busy'); return toast('Couldn’t reach the sync server. Check your connection and try again.'); }
-  syncUI(); go(deviceHash(), true); renderSheet();
+  syncUI(); openSync();
 }
 async function stopSyncing() {
   const i = await askBox('Turn off sync?', h('p', {text: 'Your recipes, ratings and list stay where they are. They just stop following you. Turning it off on every device also deletes the copy on the server, and the code stops working.'}), 'Only on this ' + HERE, 'On every device', 'Cancel');
@@ -527,7 +532,7 @@ async function connect(code) {
     join(L, week);
     await fill(n => toast('Loading ' + many(n, 'recipe') + ' from The Woks of Life…'));
     sync(); hush(); syncUI(); const t = picked().length ? 'week' : 'recipes', n = unloaded().length;
-    if (installable()) { hideOver(); showTab(t); go(deviceHash(), true); } else go('#' + t, true);
+    if (installable()) { hideOver(); showTab(t); openSync(); } else go('#' + t, true);
     update(); if (!installable() || n) toast('Connected. What you change here shows up on your other device, and the other way round.' + (n ? ' ' + many(n, 'recipe') + ' couldn’t load from The Woks of Life yet. Grubi keeps trying.' : ''));
   } finally { connecting = false; }
 }
@@ -592,14 +597,13 @@ function route() {
   const x = location.hash.slice(1); seenHash = location.hash; let m; if (!coded()) setTimeout(keepPlace);
   if ((m = x.match(/^from=([zj][\w-]+)/))) { if (!over) showTab(tab); receive(m[1]); return; }
   if ((m = x.match(/^(r|cook)-(\d+)$/)) && S.recipes[m[2]]) { if (!over) showTab(tab); showOver({t: m[1] === 'r' ? 'recipe' : 'cook', id: +m[2]}); return; }
-  if (x === 'device' && installable()) return go(deviceHash(), true);
-  if (x === 'device') { if (!over) showTab(tab); showOver({t: 'device'}); return; }
+  if (x === 'device') { if (!over) showTab(tab); return openSync(); }
   if (/^sync=/.test(x)) {
     const c = readCode('#' + x), known = !!Y && Y.code === c; if (!over) showTab(tab);
     if (!c) { go('#device', true); return toast('That link is cut off. Type the 12 letters instead.'); }
-    if (APP && (known || leftCode() === c)) return resume();   // the icon's own address, every time the app opens
-    if (!known) return connect(c);
-    return installable() ? showOver({t: 'device'}) : go('#device', true);
+    const mine = history.state && (history.state.in || history.state.sync);   // not the address an icon always opens with
+    if (APP ? known || leftCode() === c : known && installable() && !mine) return resume();
+    return known ? openSync() : connect(c);
   }
   hideOver(); showTab(TABS[x] ? x : 'recipes');
 }
@@ -642,7 +646,7 @@ history.scrollRestoration = 'manual';
 for (const s of document.querySelectorAll('[data-i]')) s.prepend(icon(s.dataset.i));
 const met = (() => { try { return !!localStorage.getItem(KEY); } catch (e) { return true; } })();
 save(); startSync(); syncUI();
-if (APP && !Y && !location.hash && inJar() && inJar() !== leftCode()) history.replaceState(null, '', '#sync=' + inJar());
+if (!Y && !location.hash && inJar() && inJar() !== leftCode()) history.replaceState(null, '', '#sync=' + inJar());
 if (location.hash) route(); else if (APP && Y) resume(); else if (APP && !met) go('#device', true); else route();
 // connecting needs a connection: if the first try had none, go on when there is one
 addEventListener('online', () => { if (!Y && coded()) route(); });

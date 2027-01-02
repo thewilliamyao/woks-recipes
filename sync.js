@@ -12,7 +12,8 @@ const J = JSON.stringify, te = new TextEncoder(), td = new TextDecoder();
 // ---------- this device ----------
 const UA = navigator.userAgent, PHONE = /iPhone|iPod|Android.+Mobile/.test(UA);
 const TABLET = !PHONE && (/iPad|Android/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1)), HERE = PHONE ? 'phone' : TABLET ? 'tablet' : 'computer';
-const APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;   // opened from its own icon, not in a browser
+// opened from its own icon, not in a browser (an iPhone says so; a page there that isn't in a browser also leaves out the word Safari)
+const APP = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || (/iPhone|iPad|iPod/.test(UA) && !/Safari\//.test(UA));
 const MY_NAME = (/iPhone/.test(UA) ? 'iPhone' : /Android/.test(UA) ? 'Android ' + HERE : TABLET ? 'iPad' : /Macintosh/.test(UA) ? 'Mac' : /Windows/.test(UA) ? 'Windows PC' : 'computer') + (HERE === 'computer' || APP ? '' : '’s browser');
 
 // ---------- the code ----------
