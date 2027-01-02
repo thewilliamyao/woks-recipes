@@ -1,7 +1,7 @@
 'use strict';
-// Grubi, part 2: the screens. What the app knows (recipes, amounts, packs, the shopping list) is in core.js.
-// Four places, the same on phone and computer: Recipes, This week, Shopping, Map. A recipe, its cooking view and
-// "Other device" open in a sheet on top. Each has its own address (#week, #r-26344, #cook-26344), so Back works.
+// Grubi, part 2: the screens. What the app knows (recipes, amounts, packs, the shopping list) is in core.js, keeping
+// devices the same is in sync.js. Four places, the same on phone and computer: Recipes, This week, Shopping, Map. A recipe,
+// its cooking view and "Sync devices" open in a sheet on top. Each has its own address (#week, #r-26344, #cook-26344), so Back works.
 const TABS = {recipes: 'Recipes', week: 'This week', shop: 'Shopping', map: 'Map'};
 const STATE = {buy: 'To buy', got: 'Bought', home: 'At home', opt: 'Optional'};
 const stateOf = e => e.have ? 'home' : e.got ? 'got' : e.opt ? 'opt' : 'buy';
@@ -15,7 +15,9 @@ const PATHS = {
   week: 'M5 5h14a1.500 1.500 0 0 1 1.500 1.500V19a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 19V6.500A1.500 1.500 0 0 1 5 5zM3.500 10h17M8 3v4M16 3v4',
   shop: 'M3.500 9.500h17l-1.700 10.500H5.200zM8 9.500L10.500 4M16 9.500L13.500 4M9.500 13v3.500M14.500 13v3.500',
   map: 'M6 3.500a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 1 0 0-4.600M6 15.900a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 1 0 0-4.600M18 9.700a2.300 2.300 0 1 0 0 4.600a2.300 2.300 0 1 0 0-4.600M8.200 6.900l7.600 4M8.200 17.100l7.600-4',
-  phone: 'M8 2.500h8A1.500 1.500 0 0 1 17.500 4v16a1.500 1.500 0 0 1-1.500 1.500H8A1.500 1.500 0 0 1 6.500 20V4A1.500 1.500 0 0 1 8 2.500zM11 18.500h2',
+  sync: 'M4.500 11.500A7.600 7.600 0 0 1 18.300 7.700L20 9.500M20 4.500v5h-5M19.500 12.500A7.600 7.600 0 0 1 5.700 16.300L4 14.500M4 19.500v-5h5',
+  away: 'M4 4l16 16M7.500 18.500h9.300M19.700 16.800a4 4 0 0 0-2.200-6.600A6 6 0 0 0 9.800 6.700M6.700 10A4.300 4.300 0 0 0 7.500 18.500',
+  lines: 'M4 6.500h16M4 12h16M4 17.500h10.500', dots: 'M5 12h.010M12 12h.010M19 12h.010', share: 'M12 15V3.500M8 7.300l4-3.800l4 3.800M8.500 10.500H6v10h12v-10h-2.500',
   search: 'M10.500 4a6.500 6.500 0 1 0 0 13a6.500 6.500 0 1 0 0-13M15.500 15.500l5 5',
   heart: 'M12 20s-7.800-4.700-7.800-10.200A4.300 4.300 0 0 1 12 7.300a4.300 4.300 0 0 1 7.800 2.500C19.800 15.300 12 20 12 20z',
   ok: 'M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 1 0 0-17M8.500 15h7M9 9.500v.600M15 9.500v.600',
@@ -43,20 +45,24 @@ const nm = r => short(r.name);
 const ext = (url, text, cls) => h('a', {class: cls || 'link', href: url, target: '_blank', rel: 'noopener'}, text, icon('out'));
 const stepsUrl = r => r.url + '#recipe-' + r.id + '-instructions';
 const empty = (title, text, btn, href, extra) => h('div', {class: 'empty'}, face(), h('h2', {text: title}), h('p', {text}), btn && h('a', {class: 'btn main', href}, btn), extra);
-// swaps in new content but keeps the keyboard focus where it was (elements are matched by data-f) and the photos already loaded
+// swaps in new content but keeps the keyboard focus where it was (elements are matched by data-f), anything typed but not saved,
+// and the photos already loaded
 function paint(box, ...kids) {
   const a = document.activeElement, f = a && box.contains(a) && a.dataset.f, was = {}, now = kids.flat(Infinity).filter(Boolean);
+  const typed = [...box.querySelectorAll('input[data-f],textarea[data-f]')].filter(e => e.value !== e.defaultValue);
   for (const i of box.querySelectorAll('img')) if (i.complete && i.naturalWidth) (was[i.src] = was[i.src] || []).push(i);
   for (const k of now) if (k.querySelectorAll) for (const i of k.querySelectorAll('img')) { const o = (was[i.src] || []).pop(); if (o) i.replaceWith(o); }
   box.replaceChildren(...now);
-  if (f) { const n = [...box.querySelectorAll('[data-f]')].find(x => x.dataset.f === f); if (n) n.focus({preventScroll: true}); }
+  const same = f => [...box.querySelectorAll('[data-f]')].find(x => x.dataset.f === f);
+  for (const e of typed) { const n = same(e.dataset.f); if (n) n.value = e.value; }
+  if (f) { const n = same(f); if (n) n.focus({preventScroll: true}); }
 }
 // a <details> that stays open while the page around it is redrawn
 function fold(id, sum, ...kids) { return h('details', {class: 'fold', open: open.has(id), ontoggle: e => { e.target.open ? open.add(id) : open.delete(id); }}, h('summary', {'data-f': 'fold-' + id}, h('span', null, sum), icon('down')), ...kids); }
 
 // ---------- changing things ----------
 function change(fn) { hush(); fn(); save(); update(); }
-function undoable(text, fn) { const was = JSON.stringify(S); change(fn); toast(text, 'Undo', () => { S = JSON.parse(was); save(); update(); }); }
+function undoable(text, fn) { let back; change(() => { back = undoOf(fn); }); toast(text, 'Undo', () => { back(); save(); update(); }); }
 let toastT;
 function toast(text, label, fn) {
   hush();
@@ -164,6 +170,8 @@ function renderStrip() {
 }
 
 // ---------- one recipe ----------
+const noteBox = (r, hint) => h('textarea', {rows: 2, placeholder: hint, 'data-f': 'note' + r.id, onchange: e => {
+  const v = e.target.value.trim(), now = S.recipes[r.id]; e.target.defaultValue = e.target.value; if (v) now.mine = v; else delete now.mine; save(); }}, r.mine || '');
 function lineRow(l) {
   return h('li', null, h('span', {class: 'q', text: l.amt}), h('span', null, l.name, l.opt && h('small', {text: ' optional'}), l.swap && h('small', {class: 'swap'}, icon('swap'), 'instead of ' + l.swap)));
 }
@@ -181,7 +189,7 @@ function recipeSheet(r) {
       buy.length > 0 && [h('p', {class: 'lab buy', text: buy.length + ' to buy'}), h('ul', {class: 'ings'}, buy.map(lineRow))],
       home.length > 0 && [h('p', {class: 'lab home', text: home.length + ' at home'}), h('ul', {class: 'ings'}, home.map(lineRow))],
       h('h3', {text: 'Your rating'}), rating(r), h('p', {class: 'meta', text: 'Make again tells Grubi what to look for next. Not for me hides it.'}),
-      h('label', {class: 'mine'}, h('h3', {text: 'Your note'}), h('textarea', {rows: 2, placeholder: 'What would you change next time?', 'data-f': 'note' + r.id, onchange: e => { const v = e.target.value.trim(); if (v) r.mine = v; else delete r.mine; save(); }}, r.mine || '')),
+      h('label', {class: 'mine'}, h('h3', {text: 'Your note'}), noteBox(r, 'What would you change next time?')),
       h('p', null, ext(r.url, 'Full recipe on The Woks of Life')))];
 }
 
@@ -198,7 +206,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ov
 function cookSheet(r) {
   const b = S.picks[r.id] || 1, T = new Set(S.tick[r.id] || []), L = lines(r, b), title = h('h2', {tabindex: -1, autofocus: true, text: nm(r)});
   if (S.cooked[r.id]) return h('div', {class: 'in cooked'}, face(), title, h('p', {text: 'Nice, that’s cooked. How was it?'}), rating(r),
-    h('label', {class: 'mine'}, h('span', {class: 'lab', text: 'Your note for next time'}), h('textarea', {rows: 2, 'data-f': 'note' + r.id, onchange: e => { const v = e.target.value.trim(); if (v) r.mine = v; else delete r.mine; save(); }}, r.mine || '')),
+    h('label', {class: 'mine'}, h('span', {class: 'lab', text: 'Your note for next time'}), noteBox(r)),
     h('a', {class: 'btn main', href: '#week'}, todo().length ? 'Back to this week' : 'Done'),
     h('button', {class: 'link', 'data-f': 'uncook', onclick: () => change(() => { delete S.cooked[r.id]; })}, 'I haven’t cooked it yet'));
   return [h('div', {class: 'in'}, title,
@@ -253,7 +261,7 @@ function cookedRow(r) {
 }
 function renderWeek() {
   const box = $('#t-week'), P = todo(), C = done(), L = lasts();
-  if (!P.length && !C.length) return paint(box, empty('Nothing picked yet', 'Tap + on the recipes you want to cook. Grubi builds the shopping list and works out how long the food lasts.', 'Pick recipes', '#recipes', h('a', {class: 'link', href: '#device'}, 'Picked them on another device?')));
+  if (!P.length && !C.length) return paint(box, empty('Nothing picked yet', 'Tap + on the recipes you want to cook. Grubi builds the shopping list and works out how long the food lasts.', 'Pick recipes', '#recipes', h('a', {class: 'link', href: deviceHash()}, 'Picked them on another device?')));
   paint(box, h('header', {class: 'head'}, h('h2', {text: 'This week'}), h('p', {class: 'meta', text: P.length + ' to cook' + (C.length ? ', ' + C.length + ' cooked' : '')})),
     h('div', {class: 'two'}, P.length > 0 && meter(L),
       h('div', {class: 'main'},
@@ -262,7 +270,7 @@ function renderWeek() {
         h('div', {class: 'acts'}, P.length > 0 && h('a', {class: 'btn main', href: '#shop'}, icon('shop'), 'Shopping list'), h('a', {class: 'btn', href: '#recipes'}, icon('plus'), 'Add recipes'),
           h('button', {class: 'btn', onclick: newWeek}, 'Start a new week')))));
 }
-function newWeek() { undoable('New week started. Your ratings, notes and recipes are kept.', () => { S.picks = {}; S.at = {}; S.cooked = {}; S.got = {}; S.tick = {}; S.extra = []; open.clear(); }); window.scrollTo(0, 0); }
+function newWeek() { undoable('New week started. Your ratings, notes and recipes are kept.', () => { S.picks = {}; S.at = {}; S.cooked = {}; S.got = {}; S.tick = {}; S.extra = []; open.clear(); startWeek(); }); window.scrollTo(0, 0); }
 
 // ---------- shopping ----------
 const packSize = p => p.unit === 'ct' ? many(p.size, 'egg') : lbs(p.size);
@@ -309,11 +317,15 @@ function renderShop() {
         ex.length > 0 && h('ul', {class: 'items'}, ex.map((x, i) => h('li', {class: 'item own' + (x.got ? ' got' : '')},
           h('button', {class: 'tick', role: 'checkbox', 'aria-checked': String(!!x.got), 'aria-label': 'Got ' + x.n, 'data-f': 'x-' + i, onclick: () => change(() => { x.got = !x.got; })}, h('span', {class: 'box'}, icon('check'))),
           h('span', {class: 'what'}, h('span', {class: 'n'}, h('b', {text: x.n}))),
-          h('button', {class: 'x', 'aria-label': 'Remove ' + x.n, onclick: () => undoable('Removed ' + x.n + '.', () => S.extra.splice(i, 1))}, icon('x'))))),
+          h('button', {class: 'x', 'aria-label': 'Remove ' + x.n, onclick: () => undoable('Removed ' + x.n + '.', () => { S.extra = S.extra.filter(y => y !== x); })}, icon('x'))))),
         ownForm())));
 }
+function addOwn(n) {
+  const x = S.extra.find(x => x.n.toLowerCase() === n.toLowerCase());
+  change(() => { if (x) x.got = false; else S.extra.push({n, at: Date.now()}); });
+}
 function ownForm() {
-  return h('form', {class: 'own', onsubmit: ev => { ev.preventDefault(); const v = ev.target.elements.n.value.trim(); if (v) { ev.target.elements.n.value = ''; change(() => S.extra.push({n: v})); } }},
+  return h('form', {class: 'own', onsubmit: ev => { ev.preventDefault(); const v = ev.target.elements.n.value.trim(); if (v) { ev.target.elements.n.value = ''; addOwn(v); } }},
     h('input', {name: 'n', 'data-f': 'own', autocomplete: 'off', enterkeyhint: 'done', maxlength: 80, placeholder: 'Add milk, fruit, anything', 'aria-label': 'Add your own item'}), h('button', {class: 'btn', type: 'submit'}, 'Add'));
 }
 async function copyList(items) {
@@ -403,50 +415,145 @@ function mapWide(box, d) {
 }
 addEventListener('resize', () => { if (tab === 'map' && window.innerWidth !== mapW) renderMap(); });
 
-// ---------- another device ----------
-async function deviceSheet(box) {
-  const base = location.href.split('#')[0].split('?')[0] + '#from=', n = picked().length;
-  const q = h('div', {class: 'qr'}), st = h('p', {class: 'meta', role: 'status'});
-  const share = async () => {
-    const url = base + (await packState()).code;
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({title: 'Grubi: this week’s recipes', url}); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    try { await navigator.clipboard.writeText(url); toast('Link copied. Open it on your other device.'); }
-    catch (e) { st.replaceChildren('Copy this link and open it on your other device:', h('input', {readonly: true, value: url, 'aria-label': 'Link', onfocus: e => e.target.select()})); }
-  };
-  paint(box, h('div', {class: 'in'}, h('h2', {tabindex: -1, autofocus: true, text: 'Use Grubi on another device'}),
-    h('p', {text: 'Your recipes are saved in this browser only. This copies ' + (n ? many(n, 'pick') + ', ' : '') + 'your ratings, notes and shopping list over. It’s a one-time copy: later changes don’t follow, so do it again when you switch.'}),
-    h('div', {class: 'dev2'}, h('div', {class: 'qrbox'}, q, h('p', {class: 'meta', text: 'Point your phone’s camera here'})),
-      h('div', null, h('button', {class: 'btn main wide', onclick: share}, icon('copy'), navigator.share && matchMedia('(pointer: coarse)').matches ? 'Send a link' : 'Copy a link'), st,
-        h('form', {class: 'own', onsubmit: ev => { ev.preventDefault(); const m = ev.target.elements.l.value.match(/#from=([zj][\w-]+)/); if (m) receive(m[1]); else toast('That isn’t a Grubi link. It should have “#from=” in it.'); }},
-          h('label', null, h('span', {class: 'lab', text: 'Got a link from your other device?'}), h('input', {name: 'l', autocomplete: 'off', placeholder: 'Paste it here'})), h('button', {class: 'btn', type: 'submit'}, 'Load it'))))));
-  // the code leaves out recipes you never rated or picked, so it stays easy to scan
-  const {code, left} = await packState(true), m = qr(base + code);
-  if (!m || m.length > 125) { q.parentNode.remove(); return; }
-  const N = m.length, s = svg('svg', {viewBox: '-4 -4 ' + (N + 8) + ' ' + (N + 8), role: 'img', 'aria-label': 'QR code that opens Grubi with your week', 'shape-rendering': 'crispEdges'}, q);
-  svg('path', {fill: '#000', d: m.map((row, y) => row.map((v, x) => v ? 'M' + x + ' ' + y + 'h1v1h-1z' : '').join('')).join('')}, s);
-  if (left) q.after(h('p', {class: 'meta', text: 'The code skips ' + many(left, 'recipe') + ' you haven’t rated or picked. The link has them all.'}));
+// ---------- the same on your phone and computer ----------
+const SHARE = () => !!navigator.share && matchMedia('(pointer: coarse)').matches;
+const offline = () => !!Y && (misses > 1 || navigator.onLine === false);
+// On a phone's browser this sheet's address carries the code, so an icon added to the Home Screen from here opens connected.
+const installable = () => !!Y && !APP && HERE !== 'computer';
+const coded = () => /^#sync=/.test(location.hash), deviceHash = () => installable() ? '#sync=' + spell(Y.code, '-') : '#device';
+async function sendLink(title, url) {
+  if (SHARE()) { try { await navigator.share({title, url}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(url); toast('Link copied.'); }
+  catch (e) { await askBox('Copy this link', h('input', {class: 'cp', readonly: true, value: url, 'aria-label': 'Link', onfocus: e => e.target.select()}), 'Done'); }
 }
-function askBox(title, body, yes, no) {
+function codeForm() {
+  return h('form', {class: 'own', onsubmit: ev => { ev.preventDefault(); const e = ev.target.elements.c, copy = e.value.match(/#from=([zj][\w-]+)/), c = readCode(e.value);
+      if (copy) receive(copy[1]); else if (c) { e.blur(); connect(c); } else toast(e.value.trim() ? 'That isn’t a whole code. It’s 12 letters.' : 'Type the 12 letters from your other device.'); }},
+    h('label', null, h('span', {class: 'lab', text: 'Code or link'}), h('input', {name: 'c', 'data-f': 'code', autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', placeholder: '12 letters'})), h('button', {class: 'btn', type: 'submit'}, 'Connect'));
+}
+function qrCode(url) {
+  const m = qr(url), N = m.length, s = svg('svg', {viewBox: '-4 -4 ' + (N + 8) + ' ' + (N + 8), role: 'img', 'aria-label': 'QR code that connects your phone', 'shape-rendering': 'crispEdges'});
+  svg('path', {fill: '#000', d: m.map((row, y) => row.map((v, x) => v ? 'M' + x + ' ' + y + 'h1v1h-1z' : '').join('')).join('')}, s);
+  return h('div', {class: 'qr'}, s);
+}
+const title = text => h('h2', {tabindex: -1, autofocus: true, text});
+function syncOff() {
+  return [title('Sync your phone and computer'),
+    h('p', {text: 'Pick recipes on one, shop and cook with the other. Your week, shopping list, ratings and notes stay the same on both, by themselves.'}),
+    canSync() ? h('button', {class: 'btn main wide', 'data-f': 'on', onclick: startSyncing}, icon('sync'), 'Turn on sync') : h('p', {class: 'tip', text: 'This browser is too old to sync. Update it, or use another one.'}),
+    h('h3', {text: APP ? 'Used Grubi somewhere else before?' : 'Already on somewhere else?'}),
+    h('p', {class: 'meta', text: APP ? 'This app starts out empty. Open Grubi where your recipes are, tap “In sync” or “Sync devices” at the top, and type the code it shows here.'
+      : HERE === 'computer' ? 'Open Grubi on your phone, tap “In sync” at the top, and type the code it shows here.'
+      : 'Open Grubi on your computer and click “In sync” at the top. Point this ' + HERE + '’s camera at the square code, or type the letters under it here.'}),
+    codeForm(),
+    !APP && fold('copy', 'Send someone a one-time copy', h('p', {class: 'meta', text: 'They get your week, ratings and notes as they are now. What they change stays with them.'}),
+      h('button', {class: 'btn', 'data-f': 'send-copy', onclick: async () => sendLink('Grubi: this week’s recipes', HOME + '#from=' + await packState())}, icon('copy'), SHARE() ? 'Send a copy' : 'Copy the link'))];
+}
+// how to add a Home Screen icon, in the words the phone uses (Apple's iPhone User Guide for iOS 27 and 26)
+function homeSteps() {
+  const b = text => h('b', {text});
+  return h('ol', {class: 'steps'}, /Android/.test(UA) ? h('li', null, h('span', null, 'Open your browser’s menu and tap ', b('Add to Home screen'), '.')) :
+    [h('li', null, h('span', null, 'Tap ', icon(/Version\/26/.test(UA) ? 'dots' : 'lines'), ' by the address, then ', b('Share'), '. If you see ', icon('share'), ' instead, tap that.')),
+     h('li', null, h('span', null, 'Scroll down and tap ', b('Add to Home Screen'), '.')),
+     h('li', null, h('span', null, 'Leave ', b('Open as Web App'), ' on and tap ', b('Add'), '.'))],
+    h('li', null, h('span', null, 'Open Grubi from the new icon. It connects by itself, and that’s the one to use from now on.')));
+}
+const codeBox = () => h('p', {class: 'code', 'aria-label': 'Code: ' + [...Y.code].join(' ')}, Y.code.match(/.{4}/g).map(x => h('span', {text: x})));
+function syncOn() {
+  const more = others().length > 0, linkBtn = h('button', {class: 'btn', 'data-f': 'link', onclick: () => sendLink('Grubi', syncLink())}, icon('copy'), SHARE() ? 'Send the link' : 'Copy the link');
+  const on = h('p', {id: 'sync-say', role: 'status'});
+  const care = h('p', {class: 'meta', text: 'Anyone with this code can see and change your list, so only share it with someone you shop with.'});
+  const stop = h('button', {class: 'link', 'data-f': 'off', onclick: stopSyncing}, 'Turn off sync');
+  if (HERE === 'computer') return [title(more ? 'Sync is on' : 'Now connect your phone'), on,
+    h('div', {class: 'dev2'}, h('div', {class: 'qrbox'}, qrCode(syncLink()), codeBox()),
+      h('div', null, h('ol', {class: 'steps'}, h('li', null, h('span', {text: 'Point your phone’s camera at the square code and tap the link that comes up.'})), h('li', null, h('span', {text: 'Grubi opens there, connects, and shows you how to put it on your Home Screen.'}))),
+        h('p', {class: 'meta', text: 'Already have Grubi on your Home Screen, or connecting another computer? Open Grubi there, tap “Sync devices” and type the 12 letters.'}), linkBtn)),
+    care, stop];
+  const add = [h('p', {class: 'meta', text: 'On your computer, open ' + HOME.replace(/^https?:\/\//, '').replace(/\/$/, '') + ', click “Sync devices” and type:'}), codeBox(), linkBtn, care];
+  return installable() ? [title('Put Grubi on your Home Screen'), on, h('p', {text: 'Do it from this screen. That’s what keeps the new app connected.'}), homeSteps(), fold('more', more ? 'Connect another device' : 'Connect your computer', add), stop]
+    : [title(more ? 'Sync is on' : 'Now connect your computer'), on, more && h('h3', {text: 'Connect another device'}), add, stop];
+}
+function deviceSheet(box) { paint(box, h('div', {class: 'in sync'}, Y ? syncOn() : syncOff())); syncSay(); }
+function syncSay() {
+  const p = $('#sync-say'); if (!p || !Y) return; const out = offline();
+  p.className = out ? 'away' : 'ok'; p.replaceChildren(icon(out ? 'away' : 'check'), out ? 'No connection. What you change here is saved, and goes out when you’re back online.' : Y.news ? 'Sending your changes…' : others().length ? 'In sync with ' + listOf(others()) : 'On. No other device is connected yet.');
+}
+// the button at the top, and the sheet when something about it changed (another device connected)
+let shown = '';
+function syncUI() {
+  if (starting) return;
+  const a = $('.other'), out = offline(), sig = J([!!Y, out, Y && others(), deviceHash()]);
+  if (sig !== shown) {
+    shown = sig; a.href = deviceHash(); a.classList.toggle('on', !!Y);
+    a.replaceChildren(icon(!Y ? 'sync' : out ? 'away' : 'check'), h('span', {text: !Y ? 'Sync devices' : out ? 'Offline' : 'In sync'}));
+    $('#kept').textContent = Y ? 'Your picks, ratings and list are kept the same on your devices.' : 'Your picks, ratings and list are saved in this browser.';
+    if (over && over.t === 'device' && !typing()) renderSheet();
+  }
+  syncSay();
+}
+async function startSyncing(ev) {
+  const b = ev.currentTarget; b.disabled = true; b.classList.add('busy');
+  try { await turnOn(); } catch (e) { b.disabled = false; b.classList.remove('busy'); return toast('Couldn’t reach the sync server. Check your connection and try again.'); }
+  syncUI(); go(deviceHash(), true); renderSheet();
+}
+async function stopSyncing() {
+  const i = await askBox('Turn off sync?', h('p', {text: 'Your recipes, ratings and list stay where they are. They just stop following you. Turning it off on every device also deletes the copy on the server, and the code stops working.'}), 'Only on this ' + HERE, 'On every device', 'Cancel');
+  if (i !== 0 && i !== 1) return;
+  try { await turnOff(i === 1); } catch (e) { return toast('Couldn’t reach the sync server. Check your connection and try again.'); }
+  go('#device', true); syncUI(); renderSheet(); toast(i ? 'Sync is off on every device.' : 'This ' + HERE + ' isn’t syncing any more.');
+}
+function ended() { if (coded()) go('#device', true); syncUI(); toast('Sync was turned off from another device. This ' + HERE + ' keeps what it has.'); }
+// two devices with different weeks: you choose, once
+async function whichWeek(ids) {
+  const say = L => L.length > 5 ? listOf([...L.slice(0, 4), (L.length - 4) + ' more']) : listOf(L), new_ = ids.filter(id => !S.recipes[id]), names = {};
+  if (new_.length) try { for (const x of await j(API + 'wprm_recipe?per_page=100&include=' + new_.slice(0, 100).join(',') + '&_fields=id,recipe.name')) names[x.id] = short(x.recipe.name); } catch (e) {}
+  const theirs = ids.map(id => S.recipes[id] ? nm(S.recipes[id]) : names[id]).filter(Boolean), mine = picked().map(([r]) => nm(r));
+  const i = await askBox('Which week do you want?', [h('p', null, h('b', {text: 'On your other device: '}), (theirs.length ? say(theirs) : many(ids.length, 'recipe')) + '.'), h('p', null, h('b', {text: 'On this ' + HERE + ': '}), say(mine) + '.'),
+    h('p', {class: 'meta', text: 'You’re only asked now. Your recipes, ratings and notes come together either way.'})], 'The other device’s', 'This ' + HERE + '’s', 'Both together');
+  return ['theirs', 'mine', 'both'][i];
+}
+let connecting = false;
+async function connect(code) {
+  if (connecting) return; connecting = true;
+  try {
+    toast('Connecting…'); let L;
+    try { L = await look(code); } catch (e) {
+      if (e.gone) { go('#device', true); return toast('That code isn’t in use. Check the letters, or look at “Sync devices” on your other device.'); }
+      return toast('Couldn’t reach the sync server. Check your connection.', 'Try again', () => connect(code));
+    }
+    const ids = weekIn(L.R), mine = picked().map(([r]) => String(r.id)), two = ids.length && mine.length && J([...ids].sort()) !== J([...mine].sort());
+    if (two) hush(); const week = two ? await whichWeek(ids) : mine.length || S.extra.length ? 'both' : 'theirs';
+    if (!week) { go('#week', true); return toast('Not connected. Nothing changed.'); }
+    join(L, week);
+    await fill(n => toast('Loading ' + many(n, 'recipe') + ' from The Woks of Life…'));
+    sync(); hush(); syncUI(); const t = picked().length ? 'week' : 'recipes', n = unloaded().length;
+    if (installable()) { hideOver(); showTab(t); go(deviceHash(), true); } else go('#' + t, true);
+    update(); if (!installable() || n) toast('Connected. What you change here shows up on your other device, and the other way round.' + (n ? ' ' + many(n, 'recipe') + ' couldn’t load from The Woks of Life yet. Grubi keeps trying.' : ''));
+  } finally { connecting = false; }
+}
+// a question with up to three answers. Resolves to the number of the answer, or -1 for Esc.
+function askBox(title, body, ...answers) {
   return new Promise(res => {
     const d = $('#ask'), end = v => { d.close(); d.replaceChildren(); res(v); };
-    d.replaceChildren(h('h2', {text: title}), h('div', null, body), h('div', {class: 'acts'}, h('button', {class: 'btn main', onclick: () => end(true)}, yes), no && h('button', {class: 'btn', onclick: () => end(false)}, no)));
-    d.oncancel = e => { e.preventDefault(); end(false); }; if (!d.open) d.showModal();
+    d.replaceChildren(h('h2', {text: title}), h('div', {class: 'say'}, body), h('div', {class: 'acts'}, answers.map((t, i) => h('button', {class: 'btn' + (i ? '' : ' main'), onclick: () => end(i)}, t))));
+    d.oncancel = e => { e.preventDefault(); end(-1); }; if (!d.open) d.showModal();
   });
 }
+// a one-time copy someone sent (or a link made before devices could sync)
 let taking = false;
 async function receive(code) {
   if (taking) return; taking = true;
   try {
-    let d; try { d = await unpackState(code); } catch (e) { go('#recipes', true); toast('That link is broken or cut off. Send it again from your other device.'); return; }
+    let d; try { d = await unpackState(code); } catch (e) { go('#recipes', true); toast('That link is broken or cut off. Ask for it again.'); return; }
     const p = d.p || {}, n = Object.keys(p).length, now = picked(), sig = o => JSON.stringify(Object.entries(o).sort());
     if (now.length && sig(S.picks) !== sig(p)) {
       const names = now.map(([r]) => nm(r)), list = names.length > 5 ? names.slice(0, 4).join(', ') + ' and ' + (names.length - 4) + ' more' : listOf(names);
-      if (!await askBox('Replace this week?', h('p', {text: 'The link has ' + many(n, 'recipe') + ' from your other device. This browser already has a different week: ' + list + '. Recipes and ratings you have here are kept either way.'}), 'Use the link’s week', 'Keep this one')) { go('#week', true); toast('Nothing changed.'); return; }
+      if (await askBox('Replace this week?', h('p', {text: 'The link has ' + many(n, 'recipe') + '. You already have a different week here: ' + list + '. Recipes and ratings you have here are kept either way.'}), 'Use the link’s week', 'Keep this one') !== 0) { go('#week', true); toast('Nothing changed.'); return; }
     }
     if (over) { over = null; $('#sheet').close(); }
     let got; try { got = await take(d, t => toast(t)); } catch (e) { go('#recipes', true); toast('Couldn’t reach The Woks of Life for the recipes. Check your connection and open the link again.'); return; }
     go(got.got ? '#week' : '#recipes', true); update();
-    toast('Loaded from your other device: ' + many(got.got, 'recipe') + ' this week, plus your ratings.' + (got.missing > 0 ? ' ' + got.missing + ' couldn’t be found.' : ''));
+    toast('Loaded: ' + many(got.got, 'recipe') + ' this week, plus the ratings.' + (got.missing > 0 ? ' ' + got.missing + ' couldn’t be found.' : ''));
   } finally { taking = false; }
 }
 
@@ -482,11 +589,26 @@ function go(hash, replace) {
 function closeOver() { if (history.state && history.state.in) history.back(); else go('#' + tab, true); }
 let seenHash = null;
 function route() {
-  const x = location.hash.slice(1); seenHash = location.hash; let m;
+  const x = location.hash.slice(1); seenHash = location.hash; let m; if (!coded()) setTimeout(keepPlace);
   if ((m = x.match(/^from=([zj][\w-]+)/))) { if (!over) showTab(tab); receive(m[1]); return; }
   if ((m = x.match(/^(r|cook)-(\d+)$/)) && S.recipes[m[2]]) { if (!over) showTab(tab); showOver({t: m[1] === 'r' ? 'recipe' : 'cook', id: +m[2]}); return; }
+  if (x === 'device' && installable()) return go(deviceHash(), true);
   if (x === 'device') { if (!over) showTab(tab); showOver({t: 'device'}); return; }
+  if (/^sync=/.test(x)) {
+    const c = readCode('#' + x), known = !!Y && Y.code === c; if (!over) showTab(tab);
+    if (!c) { go('#device', true); return toast('That link is cut off. Type the 12 letters instead.'); }
+    if (APP && (known || leftCode() === c)) return resume();   // the icon's own address, every time the app opens
+    if (!known) return connect(c);
+    return installable() ? showOver({t: 'device'}) : go('#device', true);
+  }
   hideOver(); showTab(TABS[x] ? x : 'recipes');
+}
+// the app on your Home Screen always starts at the same address, so it goes back to where you were (if that's not long ago)
+const PLACE = 'grubi-place', keepPlace = () => { if (APP) try { localStorage.setItem(PLACE, J([location.hash, tab, Date.now()])); } catch (e) {} };
+function resume() {
+  let p; try { p = JSON.parse(localStorage.getItem(PLACE)); } catch (e) {}
+  const [hash, t, at] = Array.isArray(p) ? p : []; if (!(Date.now() - at < 4 * 36e5)) return go('#recipes', true);
+  if (TABS[t]) showTab(t); go(/^#(sync|from)=|^$/.test(hash) ? '#' + tab : hash, true);
 }
 const moved = () => { if (location.hash !== seenHash) route(); };
 addEventListener('popstate', moved); addEventListener('hashchange', moved);
@@ -518,4 +640,19 @@ $('#q-x').addEventListener('click', () => { $('#q').value = ''; renderRecipes();
 // ---------- start ----------
 history.scrollRestoration = 'manual';
 for (const s of document.querySelectorAll('[data-i]')) s.prepend(icon(s.dataset.i));
-save(); route();
+const met = (() => { try { return !!localStorage.getItem(KEY); } catch (e) { return true; } })();
+save(); startSync(); syncUI();
+if (APP && !Y && !location.hash && inJar() && inJar() !== leftCode()) history.replaceState(null, '', '#sync=' + inJar());
+if (location.hash) route(); else if (APP && Y) resume(); else if (APP && !met) go('#device', true); else route();
+// connecting needs a connection: if the first try had none, go on when there is one
+addEventListener('online', () => { if (!Y && coded()) route(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !Y && coded()) route(); });
+// an app on the Home Screen can stay open for days: when you come back to it, see if there's a newer Grubi
+let looked = Date.now();
+document.addEventListener('visibilitychange', async () => {
+  if (!APP || document.hidden || Date.now() - looked < 36e5) return; looked = Date.now();
+  try {
+    const v = /app\.js\?v=(\d+)/, t = await (await fetch(HOME, {cache: 'no-store'})).text();
+    if (+v.exec(t)[1] > +v.exec(document.documentElement.outerHTML)[1] && !over && !typing()) location.reload();
+  } catch (e) {}
+});

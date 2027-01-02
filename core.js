@@ -1,13 +1,14 @@
 'use strict';
 // Grubi, part 1: what the app knows. Saved state, ingredient names and amounts, how long the food lasts,
-// Weee packs, the shopping list, and finding more recipes. The screens are in app.js.
-// Recipe data comes from Woks of Life's own recipe cards. "Add 20" asks their site from this browser,
-// only when tapped; nothing is copied in bulk.
+// Weee packs, the shopping list, and finding more recipes. Keeping devices in sync is in sync.js, the screens are in app.js.
+// Recipe data comes from Woks of Life's own recipe cards. "Find 20" asks their site from this browser, only when
+// tapped (and another device asks for the same recipes once, by number); nothing is copied in bulk.
 const API = 'https://thewoksoflife.com/wp-json/wp/v2/';
 const KEY = 'woks-picker-v1';   // from before the app was called Grubi; changing it would lose everyone's saved picks
 const PANTRY_DEFAULT = ['water', 'salt', 'sugar', 'oil', 'light soy sauce', 'soy sauce', 'dark soy sauce', 'oyster sauce',
   'sesame oil', 'chili oil', 'rice vinegar', 'shaoxing wine', 'white pepper', 'cornstarch', 'baking soda', 'chicken stock',
   'sha cha sauce', 'chinese black vinegar', 'sesame paste', 'salt and pepper', 'jasmine rice'];
+const SET_DEFAULT = {people: 1, meals: 2, weeks: 1, portion: 'main'};
 const PREP = {26344: ['Use boneless thighs in big chunks (about 2 lb for the recipe’s 2¼ lb of wings). Makes about 4 meals with rice.',
   'Stop reducing the sauce a few minutes early. It thickens in the fridge and when reheated.',
   'Keep the scallions out. Add them fresh when you reheat.', 'Store rice in its own container.',
@@ -141,10 +142,10 @@ function load() {
   s.at = s.at || {};           // when each pick was added, so the week keeps your order
   s.cooked = s.cooked || {};   // {id: when} for this week's recipes you've made
   s.got = s.got || {};         // {item: {recipe: times}} ticked on the shopping list, and what it was ticked for
-  s.extra = s.extra || [];     // your own items on the list
+  s.extra = (s.extra || []).filter((x, i, a) => x && x.n && a.findIndex(y => y.n.toLowerCase() === x.n.toLowerCase()) === i);   // your own items on the list
   s.tick = s.tick || {};       // {id: [ingredient numbers]} ticked while cooking
   s.pantry = [...new Set((s.pantry || PANTRY_DEFAULT).map(key))];
-  s.set = Object.assign({people: 1, meals: 2, weeks: 1, portion: 'main'}, s.set || {});
+  s.set = Object.assign({}, SET_DEFAULT, s.set || {});
   // seed recipes get Woks of Life's latest data, but keep your own rating and note
   for (const r of (window.SEED || [])) {
     const old = s.recipes[r.id] || {}, keep = {};
@@ -153,7 +154,8 @@ function load() {
   }
   return s;
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+let onSave = null;   // sync.js watches for changes here
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (onSave) onSave(); }
 const all = () => Object.values(S.recipes);
 const picked = () => Object.entries(S.picks).map(([id, b]) => [S.recipes[id], b]).filter(x => x[0])
   .sort((a, b) => (S.at[a[0].id] || 0) - (S.at[b[0].id] || 0));
@@ -439,35 +441,38 @@ async function find20(c, say) {
   return {n, all: n < 20};
 }
 
-// ---------- another device ----------
-// Everything lives in this browser. "Other device" packs it into a link (after the #, so it never reaches a server);
-// opening the link in another browser loads it there. Old links keep working: see unpackState and take().
+// ---------- a one-time copy ----------
+// Packs your week, ratings, notes and settings into a link (after the #, so it never reaches a server); opening it in another
+// browser loads them there, once. Devices that should stay the same use sync.js instead. Old links keep working: see take().
 const b64u = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const pipe = async (u8, T) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(T)).arrayBuffer());
-// small: leave out recipes you added but never rated or picked, so a QR code stays easy to scan
-async function packState(small) {
-  const r = {}, mine = {}, base = new Set(PANTRY_DEFAULT.map(key)), has = new Set(S.pantry), wk = x => x.id in S.picks;
+async function packState() {
+  const r = {}, mine = {}, base = new Set(PANTRY_DEFAULT.map(key)), has = new Set(S.pantry);
   for (const x of all()) { if (x.rating) r[x.id] = x.rating; if (x.mine) mine[x.id] = x.mine; }
-  const extra = all().filter(x => x.src === 'added' && !(small && !x.rating && !wk(x))).map(x => x.id), left = all().filter(x => x.src === 'added').length - extra.length;
+  const extra = all().filter(x => x.src === 'added').map(x => x.id);
   const some = o => Object.keys(o).length ? o : undefined;
   const d = {v: 1, p: S.picks, r, a: extra, pd: {a: S.pantry.filter(k => !base.has(k)), r: [...base].filter(k => !has.has(k))}, st: S.set, b: S.batches || 0,
     o: picked().map(([x]) => x.id), c: some(S.cooked), g: some(S.got), e: S.extra.length ? S.extra : undefined, n: some(mine)};
   const raw = new TextEncoder().encode(JSON.stringify(d));
-  return {code: window.CompressionStream ? 'z' + b64u(await pipe(raw, new CompressionStream('deflate-raw'))) : 'j' + b64u(raw), left};
+  return window.CompressionStream ? 'z' + b64u(await pipe(raw, new CompressionStream('deflate-raw'))) : 'j' + b64u(raw);
 }
 async function unpackState(s) {
   const raw = unb64u(s.slice(1));
   return JSON.parse(new TextDecoder().decode(s[0] === 'z' ? await pipe(raw, new DecompressionStream('deflate-raw')) : raw));
+}
+// recipes by number, for a device that doesn't have them yet
+async function lookup(ids) {
+  for (let i = 0; i < ids.length; i += 100) for (const x of await j(API + 'wprm_recipe?per_page=100&include=' + ids.slice(i, i + 100).join(',') + '&_fields=' + FIELDS)) {
+    const r = toRecipe(x); r.src = 'added'; r.added = Date.now(); S.recipes[r.id] = S.recipes[r.id] || r;
+  }
 }
 // loads what a link carries into this browser; fetches recipes this browser doesn't have yet
 async function take(d, say) {
   const p = d.p || {};
   const want = [...new Set([...Object.keys(p), ...Object.keys(d.r || {}), ...(d.a || [])].map(Number))].filter(id => id && !S.recipes[id]);
   if (want.length) say('Loading ' + many(want.length, 'recipe') + ' from The Woks of Life…');
-  for (let i = 0; i < want.length; i += 100) for (const x of await j(API + 'wprm_recipe?per_page=100&include=' + want.slice(i, i + 100).join(',') + '&_fields=' + FIELDS)) {
-    const r = toRecipe(x); r.src = 'added'; r.added = Date.now(); S.recipes[r.id] = r;
-  }
+  await lookup(want);
   for (const [id, rt] of Object.entries(d.r || {})) if (S.recipes[id]) S.recipes[id].rating = rt;
   for (const [id, t] of Object.entries(d.n || {})) if (S.recipes[id]) S.recipes[id].mine = t;
   S.picks = {}; for (const [id, b] of Object.entries(p)) if (S.recipes[id]) S.picks[id] = b;
